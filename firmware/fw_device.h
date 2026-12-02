@@ -118,6 +118,7 @@
 #include <algorithm>
 #include <atomic>
 #include <vector>
+#include <set>
 #include <cstring>
 #include <ctime>
 #include <deque>
@@ -1564,6 +1565,12 @@ class Handler : public AsyncWebHandler {
 
 // ---------------------------------------------------------------- GET /fw/info (also in the problem report)
 // built in the main loop (12 KB stack), not on the web server's
+// the HA store's budget in bytes (/fw/info loop.store_budget, #137): the S3 keeps it in its ~300 KB of internal RAM
+#if CONFIG_IDF_TARGET_ESP32S3
+constexpr size_t STORE_BUDGET = 64 * 1024;
+#else
+constexpr size_t STORE_BUDGET = 256 * 1024;
+#endif
 inline void info_build(std::string &s, bool full_heap = false) {
   ArduinoJson::JsonDocument d;
   deserializeJson(d, fw::bundle::INFO);
@@ -1587,7 +1594,7 @@ inline void info_build(std::string &s, bool full_heap = false) {
   }
   std::string sh = "null";
   ArduinoJson::JsonDocument devs;
-  size_t timers = 0, store = 0, store_bytes = 0, bounds = 0, wants = 0;
+  size_t timers = 0, store = 0, store_bytes = 0, bounds = 0, wants = 0, entities = 0;
   {
     sh = S.shown;
     fw::dev::state(devs.to<ArduinoJson::JsonArray>());
@@ -1596,6 +1603,9 @@ inline void info_build(std::string &s, bool full_heap = false) {
     for (lv_timer_t *t = lv_timer_get_next(nullptr); t && timers < 100000; t = lv_timer_get_next(t)) timers++;
     for (const auto &kv : fw::ha::S().store) store++, store_bytes += kv.first.first.capacity() + kv.first.second.capacity() + kv.second.capacity() + 64;
     bounds = fw::ha::S().bounds.size(), wants = fw::ha::wants().size();
+    std::set<std::string> es;
+    for (const auto &p : fw::ha::wants()) es.insert(p.first);
+    entities = es.size();
   }
   // task stacks (fw_stacks.h): size, PSRAM or internal, least free bytes (-1 = the task has not run yet). The loop's
   // is read now (this runs on it); heap.httpd_stack_min / loop_stack_min stay for older readers
@@ -1616,7 +1626,11 @@ inline void info_build(std::string &s, bool full_heap = false) {
   d["heap"]["loop_stack_min"] = fw::stacks::slots()[fw::stacks::LOOP].least.load();
   d["devices"] = devs;
   ArduinoJson::JsonObject lp = d["loop"].to<ArduinoJson::JsonObject>();
-  lp["timers"] = timers, lp["store"] = store, lp["store_bytes"] = store_bytes, lp["bounds"] = bounds, lp["wants"] = wants;  // what is on the glass: each mounted device's screen stack (top = shown), builds, objects
+  lp["timers"] = timers, lp["store"] = store, lp["store_bytes"] = store_bytes, lp["bounds"] = bounds, lp["wants"] = wants;
+  // the Home Assistant entities the panel follows (it subscribes once and never unsubscribes, #137): their number, and a
+  // warning once the store passes its budget, so growth shows before it costs a screen
+  lp["entities"] = entities, lp["store_budget"] = STORE_BUDGET;
+  if (store_bytes > STORE_BUDGET) lp["warn"] = "the Home Assistant store is over its budget: " + std::to_string(store_bytes / 1024) + " KB of " + std::to_string(STORE_BUDGET / 1024) + " KB";  // what is on the glass: each mounted device's screen stack (top = shown), builds, objects
   {  // the feeds' web reads since boot (fw_net.h): a screen nothing uses reads nothing (#177)
     auto &ns = netread::S();
     ArduinoJson::JsonObject n = d["net"].to<ArduinoJson::JsonObject>();
