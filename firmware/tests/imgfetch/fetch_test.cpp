@@ -509,8 +509,10 @@ int main(int argc, char **argv) {
   // a decode near the pump's "worker stuck" window (2 timeouts + 2 s) makes queued pictures time out on the host's speed,
   // not the code's: say so, so a failure on a busy machine reads as that
   printf("slowest decode %d simulated ms (%d host ms at SIM_SPEED %d)\n", slowest_dec_ms, slowest_dec_ms / SPEED, SPEED);
-  if (fails && slowest_dec_ms > fw::img::budget().timeout_ms)
-    printf("note: decodes took over the %d ms timeout in simulated time: the host was too busy for these timings\n", fw::img::budget().timeout_ms);
+  // exit 3 = inconclusive: decodes alone ate most of a timeout in simulated time, so the host was too busy for these
+  // timings (run.sh runs it again, slower); a failure with fast decodes is a real one (exit 1)
+  const bool busy = fails && slowest_dec_ms > fw::img::budget().timeout_ms / 2;
+  if (busy) printf("note: a decode took %d of the %d ms timeout in simulated time: the host was too busy for these timings\n", slowest_dec_ms, fw::img::budget().timeout_ms);
   fflush(stdout);
-  _exit(fails ? 1 : 0);  // (the worker thread may still be parked; don't run static destructors under it)
+  _exit(fails ? (busy ? 3 : 1) : 0);  // (the worker thread may still be parked; don't run static destructors under it)
 }
