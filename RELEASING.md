@@ -117,7 +117,7 @@ may start with an emoji, the same set every time (`check` ignores it):
   `cd renderer && node tools/release_shots.mjs V <name>=<spec> ...` (its header lists the forms) into
   `release-notes/img/V/`:
   - **Panel pictures** are rendered by the renderer with the docs site's made-up house (never a real home's data),
-    both panels side by side where it helps, every screen at the same size (360), an older README picture from git as
+    the Waveshare (720) only, never both panels side by side, every screen at the same size (360), an older README picture from git as
     the "before". Each is framed as the Waveshare's front: a 2 px white line, then 24 px of off-black faceplate (`#16181b`)
     round the screen, all square (no radius, no shadow). Each comes in the dark and the light theme
     (`<name>-dark.png`, `<name>-light.png`), switched with the reader's mode as the README does:
