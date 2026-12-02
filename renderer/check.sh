@@ -9,7 +9,8 @@
 #                                 (CI runs the two halves as two jobs; the density-free checks run with 1.5x)
 #   ./check.sh nightly            overnight only: ASan at 1.5x (and 1x on Sundays, or with --weekly), the functional
 #                                 suites marked tier: 'nightly' (theme_apply), the theme parser fuzz, the lag proxy
-#                                 (bench --lag: host CPU timing, so alone), the bench headless
+#                                 (bench --lag: host CPU timing, so alone), the bench headless, the virtual panel smoke
+#                                 test (firmware/tests/virtual: the firmware on ESPHome's host platform, both sizes)
 # Budgets (a tier on an already built tree; the build's time is recorded next to it, not counted): fast under 10 s,
 # gate under 300 s, nightly whatever it takes.
 # One line per step (PASS / FAIL / WARN, seconds); each step's full output in $CHECK_LOG (default
@@ -48,6 +49,7 @@ if [ "$tier" = nightly ]; then
   check asan-1.5x tools/asan.sh 1.5x
   soft functional-nightly node tools/functional.mjs --tier nightly
   check theme-fuzz tools/theme_fuzz.sh
+  check virtual ../firmware/tests/virtual/run.sh  # the firmware on the host platform, both sizes (#235)
   check lag node tools/bench.mjs --lag --quiet --out "$LOG/lag.json"
   soft bench node tools/bench.mjs --quiet --out "$LOG/bench.json"
   [ -n "$weekly" ] && check asan-1x tools/asan.sh 1x

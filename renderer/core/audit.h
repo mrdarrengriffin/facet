@@ -12,7 +12,7 @@
 #include "lvgl.h"
 
 namespace fw::qa {
-#ifdef ESP_PLATFORM
+#if defined(ESP_PLATFORM) || defined(USE_HOST)  // the panels + the virtual panel (#235)
 inline void free(lv_obj_t *, const char *) {}
 inline void clips(lv_obj_t *, const char *) {}
 inline void circle(lv_obj_t *, lv_obj_t *, float, float, float) {}

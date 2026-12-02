@@ -9,7 +9,7 @@ One command at the repo root, `./facet` (`./facet help`; every command, when it 
 CONTRIBUTING.md "Building & testing"). Needs Node 24, Python 3 with venv, Emscripten 6.0.13; firmware also ESPHome.
 
 - `./facet check quick --ids <ids>` before every commit (build 1.5x + the quick checks + those ids' tests).
-- `./facet check full` = what CI runs (both builds + every check); `./facet check nightly` = full + ASan and fuzz.
+- `./facet check full` = what CI runs (both builds + every check); `./facet check nightly` = full + ASan, fuzz and the virtual panel smoke test (firmware/tests/virtual).
 - `./facet build wasm [1x|1.5x]`; `./facet build firmware <board>` (the factory and OTA images).
 - `node renderer/watch.mjs` rebuilds 1.5x on every save. 1x builds only after a minute of quiet (or `kill -USR1 <pid>`).
 - Docs site: `FW_FEATURES=docs renderer/build.sh`, then `cd site && npm ci && npm run build`.

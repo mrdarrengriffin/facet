@@ -29,6 +29,18 @@ factory and OTA images at the end. `esphome/build.sh <board> prepare` only gener
 and, for a board with a speaker, the sound bank (`firmware/sound_bank.mjs`, rendered by the Facet synth, `renderer/tools/synth.ts`, in
 headless Chromium), then runs `esphome compile`. Nothing it generates is committed.
 
+## Virtual panel
+
+`facet-virtual.yaml` builds the same firmware for ESPHome's `host` platform: a Linux program with an SDL window as the
+screen and the mouse as the touchscreen, and the real ESPHome API (actions, entities). No hardware, no flashing: a
+rebuild takes seconds. One binary per size (`-s size 720 -s density 1.5x`, or `480` / `1x`); run it from the repo root
+with `-s facet_root "$PWD"`, after `node firmware/bundle.mjs --density <density> --out esphome/gen/virtual-<size>`.
+Needs `libsdl2-dev`. `firmware/tests/virtual/run.sh` builds both sizes and smoke-tests them headless (Xvfb).
+
+What a chip has and this hasn't: the panel's web server (editor, `/fw/*`, `/screenshot`), downloads (pictures, web
+feeds, the panel's own Home Assistant link), saved settings, backlight, OTA and sound. The ESP-IDF calls the firmware
+makes are stood in for by `host/include/` (threads for tasks, malloc for PSRAM, no-ops for the rest).
+
 ## Updates on the Guition
 
 Every reset on the Guition ends in a short deep sleep (a full hardware reset: the RGB panel does not come back from a

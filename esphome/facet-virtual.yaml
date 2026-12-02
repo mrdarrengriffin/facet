@@ -1,0 +1,231 @@
+# Facet virtual panel (#235): the Facet firmware on ESPHome's host platform (Linux), an SDL window as the
+# screen and the mouse as the touchscreen. One binary per size (the LVGL display size is fixed at compile time):
+#   esphome -s facet_root "$PWD" -s size 720 -s density 1.5x compile esphome/facet-virtual.yaml   (Waveshare-like)
+#   esphome -s facet_root "$PWD" -s size 480 -s density 1x -s name facet-virtual-480 -s api_port 6054 compile esphome/facet-virtual.yaml
+# (run from the repo root; facet_root is where the ESP-IDF stand-ins live: PlatformIO builds elsewhere)
+# Needs: libsdl2-dev; node firmware/bundle.mjs --density <density> --out esphome/gen/virtual-<size> first.
+substitutions:
+  name: facet-virtual
+  friendly_name: Facet virtual
+  size: "720"
+  density: "1.5x"
+  api_port: "6053"
+  mac: "02:fa:ce:70:00:01"
+  facet_root: ".."
+  build_root: !env_var ESPHOME_BUILD_ROOT build
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  build_path: ${build_root}/${name}
+  includes:
+    - host/fw_host_board.h
+  build_flags:
+    - -I${facet_root}/esphome/host/include   # the ESP-IDF stand-ins (absolute: PlatformIO builds in build_path)
+    - -DLV_USE_FLEX=1
+    - -DLV_USE_GRADIENT=1
+    - -DLV_USE_LABEL=1
+    - -DLV_USE_ARC=1
+    - -DLV_USE_BAR=1
+    - -DLV_USE_SLIDER=1
+    - -DLV_USE_IMAGE=1
+    - -DLV_USE_CANVAS=1
+    - -DLV_USE_LINE=1
+    - -DLV_USE_QRCODE=1
+    - -DLV_USE_SNAPSHOT=1
+    - -DLV_DRAW_SW_CIRCLE_CACHE_SIZE=32
+    - -DLV_USE_FONT_PLACEHOLDER=0
+    - -DLV_USE_TINY_TTF=1
+    - -DLV_TINY_TTF_FILE_SUPPORT=0
+  on_boot:
+    - priority: 850
+      then:
+        - lambda: 'fw::device::report::begin();'
+    - priority: -100
+      then:
+        - lambda: |-
+            esphome::App.set_loop_interval(1);
+            fw::device::rotate_hook = [](int deg) { id(lvgl_root)->set_rotation(deg % 360); };
+            fw::device::timers_hook = [] {
+              id(timer_next_ends).publish_state(fw::device::timers_next_iso());
+              id(timers_running).publish_state(fw::dev::timers::running());
+            };
+            fw::device::timer_done_hook = [](const std::string &name) {
+              id(timer_last_finished).publish_state(name);
+              id(timer_finished).trigger("finished");
+            };
+            fw::device::setup();
+            static esphome::FixedVector<const char *> opts;
+            const auto &names = fw::device::screen_names();
+            opts.init(names.size());
+            for (const auto &n : names) opts.push_back(n.c_str());
+            id(facet_screen).traits.set_options(opts);
+
+host:
+  mac_address: ${mac}
+
+logger:
+  level: INFO
+
+api:
+  port: ${api_port}
+  homeassistant_states: true
+  homeassistant_services: true
+  actions:
+    - action: facet_show
+      supports_response: optional
+      variables:
+        screen: string
+      then:
+        - lambda: 'fw::device::act_last().clear(); fw::device::screen_go(screen, fw::device::act_last().to<ArduinoJson::JsonObject>());'
+        - api.respond:
+            data: !lambda 'fw::device::act_answer(root);'
+    - action: facet_toast
+      variables:
+        title: string
+        body: string
+        icon: string
+        kind: string
+        duration: float
+      then:
+        - lambda: 'fw::device::toast_from_ha(title, body, icon, kind, duration);'
+    - action: facet_timer_start
+      supports_response: optional
+      variables:
+        seconds: int
+        name: string
+      then:
+        - lambda: 'fw::device::timer_from_ha("start", name, seconds);'
+        - api.respond:
+            data: !lambda 'fw::device::timer_answer(root);'
+    - action: facet_act
+      supports_response: optional
+      variables:
+        action: string
+      then:
+        - lambda: 'fw::device::act_from_ha(action);'
+        - api.respond:
+            data: !lambda 'fw::device::act_answer(root);'
+    - action: facet_hello
+      supports_response: only
+      then:
+        - api.respond:
+            data: !lambda 'fw::device::spec_hello(root);'
+    - action: facet_screen
+      supports_response: only
+      variables:
+        spec: string
+      then:
+        - api.respond:
+            data: !lambda 'fw::device::spec_apply("screen", spec, root);'
+    - action: facet_deck
+      supports_response: only
+      variables:
+        spec: string
+      then:
+        - api.respond:
+            data: !lambda 'fw::device::spec_apply("deck", spec, root);'
+
+time:
+  - platform: homeassistant
+    id: ha_time
+    timezone: Europe/London
+
+external_components:
+  - source:
+      type: local
+      path: gen/virtual-${size}
+    components: [facet_wb]
+
+facet_wb:
+  board: virtual-${size}
+  width: ${size}
+  height: ${size}
+  density: ${density}
+  keep_pages: 8
+  keep_floor_kb: 0
+
+display:
+  - platform: sdl
+    id: lcd
+    auto_clear_enabled: false
+    update_interval: never
+    show_test_card: false
+    dimensions:
+      width: ${size}
+      height: ${size}
+    window_options:
+      borderless: true
+      position:
+        x: 0
+        y: 0
+
+touchscreen:
+  - platform: sdl
+    id: touch
+    display: lcd
+
+lvgl:
+  id: lvgl_root
+  displays: lcd
+  touchscreens: touch
+  buffer_size: 100%
+  bg_color: 0x000000
+  rotation: 0
+  widgets: []
+
+select:
+  - platform: template
+    id: facet_screen
+    name: Screen
+    icon: mdi:monitor-dashboard
+    options: ["Home"]
+    update_interval: 1s
+    lambda: |-
+      std::string n = fw::device::screen_now();
+      if (n.empty()) return {};
+      return n;
+    set_action:
+      - lambda: |-
+          ArduinoJson::JsonDocument o;
+          fw::device::screen_go(std::string(x.c_str(), x.size()), o.to<ArduinoJson::JsonObject>());
+
+binary_sensor:
+  - platform: template
+    id: facet_idle
+    name: Idle
+    lambda: 'return fw::dev::idle();'
+
+event:
+  - platform: template
+    id: timer_finished
+    name: Timer finished
+    event_types: [finished]
+
+text_sensor:
+  - platform: template
+    id: timer_next_ends
+    name: Next timer ends
+    device_class: timestamp
+    update_interval: never
+  - platform: template
+    id: timer_last_finished
+    name: Last timer finished
+    update_interval: never
+
+sensor:
+  - platform: template
+    id: timers_running
+    name: Timers
+    accuracy_decimals: 0
+    update_interval: never
+
+# never run: makes ESPHome build action responses (feeds' asks, see workbench.yaml)
+script:
+  - id: facet_ask_enable
+    then:
+      - homeassistant.action:
+          action: calendar.get_events
+          capture_response: true
+          on_success:
+            - lambda: '(void) response;'

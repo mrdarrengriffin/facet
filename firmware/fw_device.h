@@ -2754,12 +2754,14 @@ inline void setup() {
   lv_timer_create(drain, 20, nullptr);
   // the link page's address (Settings > Home Assistant and Set up show it as a QR code while not linked)
   lv_timer_create([](lv_timer_t *) {
+#ifndef USE_HOST  // the host's IPAddress has no is_set(); the virtual panel has no /link page (no web server)
     for (auto &a : esphome::network::get_ip_addresses()) {
       if (!a.is_set() || !a.is_ip4()) continue;
       char b[esphome::network::IP_ADDRESS_BUFFER_SIZE];
       fw::dev::ha_link::set_page(std::string("http://") + a.str_to(b) + "/link");
       return;
     }
+#endif
     fw::dev::ha_link::set_page("");
   }, 2000, nullptr);
 }

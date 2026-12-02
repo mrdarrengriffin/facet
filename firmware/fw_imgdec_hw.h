@@ -6,6 +6,7 @@
 // (fw_imgdec.h detail::jpeg). Installed by fw_images.h on a chip with both engines (SOC_JPEG_DECODE_SUPPORTED, SOC_PPA_SUPPORTED).
 // The channel order (decoder and PPA) is found once from a built-in 16 x 16 picture of a known colour, not assumed.
 #pragma once
+#if __has_include("driver/jpeg_decode.h")  // ESPHome includes every component header: not on the host (#235)
 #include <cmath>
 #include "driver/jpeg_decode.h"
 #include "driver/ppa.h"
@@ -196,3 +197,4 @@ inline bool jpeg(const uint8_t *b, size_t n, long, size_t mem_max, const std::ve
   return true;
 }
 }  // namespace fw::imgdec::hw
+#endif  // __has_include("driver/jpeg_decode.h")
