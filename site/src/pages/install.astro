@@ -52,6 +52,14 @@ const manifest = (id: string) => url(`/firmware/${id}/manifest.json`);
     <li>Plug it into the computer and press <strong>Install</strong>, then choose its USB port.</li>
     <li>For a first install, say yes to <strong>erase the device</strong>. Flashing takes a minute or two; leave the cable in.</li>
   </ol>
+  <p>
+    If the installer stops before flashing (<em>Failed to initialize</em>, or <em>serial noise or corruption</em> in the
+    browser's console), flash from a terminal with <a href="https://docs.espressif.com/projects/esptool/">esptool</a>
+    instead: download your panel's <code>.factory.bin</code> from the
+    <a href="https://github.com/mrdarrengriffin/facet/releases">latest release</a> (the Waveshare with chip v3.x:
+    <code>facet-waveshare-p4-86-v3-…</code>), then run <code>esptool erase-flash</code> and
+    <code>esptool write-flash 0 &lt;file&gt;.factory.bin</code>. Set up Wi-Fi from the panel's hotspot afterwards.
+  </p>
 
   <fieldset class="boards" data-boards>
     <legend class="facet-label">Your panel</legend>
@@ -207,7 +215,7 @@ const manifest = (id: string) => url(`/firmware/${id}/manifest.json`);
   </p>
 </Docs>
 
-<script is:inline type="module" src="https://unpkg.com/esp-web-tools@10.4.0/dist/web/install-button.js?module"></script>
+<script is:inline type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
 <script>
   // the board pick and the channel set the installer's manifest: manifest.json (Release) or manifest-beta.json beside
   // it (Beta, .github/workflows/release.yml); the channel choice shows only while the Beta manifest exists
