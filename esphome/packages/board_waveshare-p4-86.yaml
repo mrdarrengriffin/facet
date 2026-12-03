@@ -19,6 +19,8 @@ esphome:
     # LVGL's scaled RGB565 / RGB565A8 image draws (ESPHome's lv_conf leaves them out): the drawing options stay the
     # same as renderer/lv_conf.h (the workbench) and the Guition's (which scales pictures kept under their box)
     - -DLV_DRAW_SW_SUPPORT_RGB565A8=1
+    # the editor's entity search index: 2 MB (~35,000 entities) in PSRAM; the core's default is the Guition's 192 KB (#239)
+    - -DFACET_INDEX_MAX=2097152
   includes:
     - ../board/reset_reason.h
     - ../board/dsi_frame.h   # the panel framebuffer for GET /screenshot

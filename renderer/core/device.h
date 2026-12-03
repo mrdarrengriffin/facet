@@ -227,7 +227,12 @@ struct Entity { std::string id, name, icon, dc; };  // dc: attributes.device_cla
 struct Find { std::string dc, q; };
 struct Hit { Entity e; std::string st, unit; };  // a search's match: its state and unit_of_measurement as Home Assistant has them
 constexpr size_t FIND_MAX = 40;
-constexpr size_t INDEX_MAX = 192 * 1024;  // an index's most bytes (a house of ~2,400 entities: ~130 KB for the card domains)
+// an index's most bytes, per board (FACET_INDEX_MAX from its board package, #239): 192 KB = a house of ~2,400
+// entities (~130 KB for the card domains), the Guition's; the Waveshare's PSRAM takes 2 MB (~35,000)
+#ifndef FACET_INDEX_MAX
+#define FACET_INDEX_MAX (192 * 1024)
+#endif
+constexpr size_t INDEX_MAX = FACET_INDEX_MAX;
 class Scan {
  public:
   explicit Scan(const std::string &domains);  // "" = every domain
