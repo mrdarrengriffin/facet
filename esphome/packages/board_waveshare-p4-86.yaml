@@ -1,5 +1,6 @@
-# Hardware of the Waveshare ESP32-P4-86-Panel-ETH-2RO, chip v1.x (boards/waveshare-p4-86.json): 360 MHz, 32 MB flash
-# + PSRAM 200 MHz, MIPI-DSI ST7703 720x720, GT911 touch (polled every 20 ms), Wi-Fi via the ESP32-C6 (esp32_hosted
+# Hardware of the Waveshare ESP32-P4-86-Panel-ETH-2RO and ESP32-P4-WIFI6-Touch-LCD-4B (the same main board without the
+# Ethernet / relay base), chip v1.x or v3.x (engineering_sample, boards/waveshare-p4-86.json): 360 MHz, 32 MB flash
+# + PSRAM 200 MHz, MIPI-DSI ST7703 or JD9365DA 720x720 (detected at boot: board/lcd_probe.h), GT911 touch (polled every 20 ms), Wi-Fi via the ESP32-C6 (esp32_hosted
 # SDIO), backlight curve fix, relays. No UI here (packages/workbench.yaml).
 # Uses substitutions board / name / friendly_name / engineering_sample / build_root / build_suffix from the main YAML;
 # relay_1_name / relay_2_name (default "Relay 1" / "Relay 2") name the relays for what they switch ("Lamp"). Renaming
@@ -21,7 +22,12 @@ esphome:
   includes:
     - ../board/reset_reason.h
     - ../board/dsi_frame.h   # the panel framebuffer for GET /screenshot
+    - ../board/lcd_probe.h   # ST7703 or JD9365DA (#237)
   on_boot:
+    # which screen is fitted, before the display sets up (after esp_ldo: 1000, before mipi_dsi: 600)
+    - priority: 800
+      then:
+        - lambda: 'panel::lcdprobe::select(id(lcd));'
     - priority: -150
       then:
         - lambda: 'panel::dsiframe::install(id(lvgl_root), id(lcd));'
@@ -187,6 +193,13 @@ switch:
     restore_mode: RESTORE_DEFAULT_OFF
 
 text_sensor:
+  - platform: template
+    name: Screen            # the LCD the boot probe found (board/lcd_probe.h)
+    icon: mdi:monitor
+    entity_category: diagnostic
+    disabled_by_default: true
+    update_interval: never
+    lambda: 'return std::string(panel::lcdprobe::name());'
   - platform: version
     name: ESPHome version   # + config hash; the Facet version is the Firmware update entity (workbench.yaml)
     hide_timestamp: true
