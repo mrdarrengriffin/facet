@@ -15,6 +15,7 @@ const yes = (v: boolean) => (v ? 'Yes' : 'No');
 const rows: [string, (b: (typeof BOARDS)[number]) => string][] = [
   ['Screen', (b) => `${screenOf(b)}, ${b.touch} touch`],
   ['Chip', (b) => b.chip + (b.radio ? `, with an ${b.radio} for Wi-Fi and Bluetooth` : '')],
+  ['Chip revisions', (b) => (b.variants && b.variants.length > 1 ? `${b.variants.map((v) => v.label.replace(/^chip /, '')).join(' and ')}: each has its own image (the Install page asks)` : 'One image')],
   ['Flash', (b) => b.flash.replace(/MB$/, ' MB')],
   ['Speaker', (b) => (b.speaker ? 'Yes: Facet plays its UI sounds on it' : 'No: Facet is silent on it')],
   ['Bluetooth', (b) => yes(b.bluetooth)],

@@ -1,5 +1,5 @@
 # flasher-chip: ESP32-P4
-# Facet firmware for the Waveshare ESP32-P4-86-Panel (chip v1.x): what the install page flashes (ESP Web Tools, flash
+# Facet firmware for the Waveshare ESP32-P4-86-Panel and ESP32-P4-WIFI6-Touch-LCD-4B with chip v1.x (v3.x: the -v3.yaml): what the install page flashes (ESP Web Tools, flash
 # WITH erase). No Wi-Fi, keys or passwords baked in (packages/net_public.yaml). Onboarding: Improv serial, Improv BLE
 # (over the C6), or the "Facet-1A2B" hotspot (password on the panel). Build: README.md.
 substitutions:

@@ -197,7 +197,7 @@ Screens being designed, not in any firmware yet and may change: F1 live, tennis,
 
 | Panel | Screen | Status |
 |---|---|---|
-| Waveshare ESP32-P4-86 | 4", 720 x 720 | Supported: every released screen above |
+| Waveshare ESP32-P4-86 (and ESP32-P4-WIFI6-Touch-LCD-4B) | 4", 720 x 720 | Supported: every released screen above. Chip v1.x and v3.x, ST7703 or JD9365DA screen (found at start-up); v3.x and the JD9365DA are untested so far (#237) |
 | Guition ESP32-4848S040 | 4", 480 x 480 | Supported: every released screen above (a screen change takes 0.1 to 0.2 s, the S3 draws more slowly) |
 
 Both panels get the same layout: the 480 panel is the reference size, the 720 panel draws it at 1.5x.

@@ -1,0 +1,33 @@
+# flasher-chip: ESP32-P4
+# Facet firmware for the Waveshare ESP32-P4-86-Panel and ESP32-P4-WIFI6-Touch-LCD-4B with chip v3.x (esptool: "revision
+# v3.x"; the v1.x build is facet-waveshare-p4-86.yaml, the bootloader refuses the other): what the install page flashes (ESP Web Tools, flash
+# WITH erase). No Wi-Fi, keys or passwords baked in (packages/net_public.yaml). Onboarding: Improv serial, Improv BLE
+# (over the C6), or the "Facet-1A2B" hotspot (password on the panel). Build: README.md.
+substitutions:
+  board: !include ../boards/waveshare-p4-86.json   # chip, resolution, scale, flash (boards/<id>.json)
+  name: facet                          # + MAC suffix: facet-1a2b3c
+  friendly_name: Facet panel           # + MAC suffix: "Facet panel 1a2b3c" (rename in HA)
+  engineering_sample: "false"
+  build_root: !env_var ESPHOME_BUILD_ROOT build
+  build_suffix: "-public-waveshare-v3"
+  facet_version: 0.6.0             # the release tag sets it
+  update_manifest: https://mrdarrengriffin.github.io/facet/firmware/${board.id}/v3/ota.json   # its own manifests: a v1.x image never reaches a v3.x chip
+  lvgl_buffer: 25%
+
+packages:
+  board: !include packages/board_waveshare-p4-86.yaml
+  net: !include packages/net_public.yaml
+  wb: !include packages/workbench.yaml
+  settings: !include gen/settings.yaml               # the settings entities (generated: README.md "Build")
+  audio: !include packages/audio_waveshare-p4-86.yaml   # UI sounds on the speaker
+
+esphome:
+  name_add_mac_suffix: true
+  project:
+    name: facet.${board.id}
+    version: ${facet_version}
+
+# Device Builder "Adopt": pulls this file from the Facet repo at the installed version
+dashboard_import:
+  package_import_url: github://mrdarrengriffin/facet/esphome/facet-waveshare-p4-86-v3.yaml@v${facet_version}
+  import_full_config: false

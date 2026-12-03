@@ -93,6 +93,8 @@ jobs:
         run: renderer/build.sh 1.5x
       - name: Generate (bundle, settings, sound bank)
         run: esphome/build.sh waveshare-p4-86 prepare
+      - name: The chip v3.x image's config (same sources as the v1.x compile below; the release builds both, #237)
+        run: esphome config esphome/facet-waveshare-p4-86-v3.yaml > /dev/null
       - name: Compile
         run: |
           t0=$SECONDS; rc=0

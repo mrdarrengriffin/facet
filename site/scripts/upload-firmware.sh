@@ -18,9 +18,10 @@ files=$(python3 - "$D" <<'PY'
 import json, os, sys
 d = sys.argv[1]
 out = []
-for board in sorted(os.listdir(d)):
+# each board's folder and its variants' (<board>/v3: the Waveshare's chip v3.x image, #237)
+dirs = sorted(os.path.relpath(r, d) for r, _, fs in os.walk(d) if "manifest.json" in fs and r != d)
+for board in dirs:
     bd = os.path.join(d, board)
-    if not os.path.isfile(os.path.join(bd, "manifest.json")): continue
     man = json.load(open(os.path.join(bd, "manifest.json")))
     ota = json.load(open(os.path.join(bd, "ota.json")))
     if man["version"] != ota["version"]: sys.exit(f"{board}: manifest {man['version']} != ota {ota['version']}")

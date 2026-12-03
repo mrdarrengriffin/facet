@@ -28,6 +28,9 @@ esphome:
     - priority: 800
       then:
         - lambda: 'panel::lcdprobe::select(id(lcd));'
+    - priority: -100
+      then:
+        - component.update: screen_kind
     - priority: -150
       then:
         - lambda: 'panel::dsiframe::install(id(lvgl_root), id(lcd));'
@@ -194,7 +197,8 @@ switch:
 
 text_sensor:
   - platform: template
-    name: Screen            # the LCD the boot probe found (board/lcd_probe.h)
+    id: screen_kind
+    name: Screen            # the LCD the boot probe found (board/lcd_probe.h); published once, after boot
     icon: mdi:monitor
     entity_category: diagnostic
     disabled_by_default: true

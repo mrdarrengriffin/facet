@@ -178,37 +178,41 @@ jobs:
           base="${PAGE_URL%/}/firmware"
           sleep 20
           fail=0
-          for board in $(jq -rs 'map(select(.status == "target")) | sort_by(-.resolution.w, .id) | .[].id' boards/*.json); do
+          # every board, and each board variant's own folder (boards/<id>.json variants: the Waveshare's chip v3.x image in
+          # <id>/v3/, #237). A variant folder is only checked once a tag has shipped it (no Release manifest before then)
+          for board in $(jq -rs 'map(select(.status == "target")) | sort_by(-.resolution.w, .id) | .[] | . as $b | $b.id, ($b.variants // [] | .[] | select(.sub != "") | "\($b.id)/\(.sub)")' boards/*.json 2>/dev/null || true); do
+            sub=0; [[ "$board" == */* ]] && sub=1; fb=${board//\//-}
             for f in manifest.json ota.json; do
               ok=0
-              for try in 1 2 3 4 5 6; do curl -sfL -o "$board-$f" "$base/$board/$f" && { ok=1; break; }; sleep 10; done
-              [ $ok = 1 ] || { echo "::error::$base/$board/$f not served"; fail=1; continue; }
-              echo "$board/$f: version $(jq -r .version "$board-$f")"
+              for try in 1 2 3 4 5 6; do curl -sfL -o "$fb-$f" "$base/$board/$f" && { ok=1; break; }; [ $sub = 1 ] && break; sleep 10; done
+              [ $ok = 1 ] || { [ $sub = 1 ] && { echo "$board/$f: not released yet"; continue; }; echo "::error::$base/$board/$f not served"; fail=1; continue; }
+              echo "$board/$f: version $(jq -r .version "$fb-$f")"
             done
-            [ -f "$board-manifest.json" ] || continue
-            for bin in $(jq -r '.builds[].parts[].path' "$board-manifest.json") $(jq -r '.builds[].ota.path' "$board-ota.json" 2>/dev/null); do
-              code=$(curl -sIL -o /dev/null -w '%{http_code}' "$base/$board/$bin")
-              echo "$board/$bin: $code"; [ "$code" = 200 ] || { echo "::error::$base/$board/$bin returned $code"; fail=1; }
-            done
+            if [ -f "$fb-manifest.json" ]; then
+              for bin in $(jq -r '.builds[].parts[].path' "$fb-manifest.json") $(jq -r '.builds[].ota.path' "$fb-ota.json" 2>/dev/null); do
+                code=$(curl -sIL -o /dev/null -w '%{http_code}' "$base/$board/$bin")
+                echo "$board/$bin: $code"; [ "$code" = 200 ] || { echo "::error::$base/$board/$bin returned $code"; fail=1; }
+              done
+            elif [ $sub = 0 ]; then continue; fi
             # the beta and dev channels, when they exist: their OTA image is served beside them
             for ch in beta dev; do
               ok=0
               for try in 1 2 3 4 5 6 7 8 9 10 11 12 13; do   # the CDN keeps a 404 up to 10 minutes
-                curl -sfL -o "$board-ota-$ch.json" "$base/$board/ota-$ch.json?$GITHUB_RUN_ID" && { ok=1; break; }
-                [[ " $need " == *" $ch "* ]] || break; sleep 50
+                curl -sfL -o "$fb-ota-$ch.json" "$base/$board/ota-$ch.json?$GITHUB_RUN_ID" && { ok=1; break; }
+                [[ " $need " == *" $ch "* ]] && [ $sub = 0 ] || break; sleep 50
               done
               if [ $ok = 0 ]; then
-                [[ " $need " == *" $ch "* ]] && { echo "::error::$base/$board/ota-$ch.json not served"; fail=1; }
+                [[ " $need " == *" $ch "* ]] && [ $sub = 0 ] && { echo "::error::$base/$board/ota-$ch.json not served"; fail=1; }
                 continue
               fi
               if [ "$ch" = dev ]; then   # the site this run deployed, not an older one: the dev version it packed
                 want=$DEV
-                got=$(jq -r .version "$board-ota-dev.json")
+                got=$(jq -r .version "$fb-ota-dev.json")
                 [ "$got" = "$want" ] || { echo "::error::$board/ota-dev.json says $got, this run packed $want"; fail=1; }
               fi
-              bin=$(jq -r '.builds[].ota.path' "$board-ota-$ch.json")
+              bin=$(jq -r '.builds[].ota.path' "$fb-ota-$ch.json")
               code=$(curl -sIL -o /dev/null -w '%{http_code}' "$base/$board/$bin")
-              echo "$board/ota-$ch.json: version $(jq -r .version "$board-ota-$ch.json"), $bin: $code"
+              echo "$board/ota-$ch.json: version $(jq -r .version "$fb-ota-$ch.json"), $bin: $code"
               [ "$code" = 200 ] || { echo "::error::$base/$board/$bin returned $code"; fail=1; }
             done
           done

@@ -52,11 +52,13 @@ case "$cmd" in
     case "$what" in
       wasm) build_wasm "$LOG" "$@" || { echo "BUILD: FAILED (logs $LOG)"; exit 1; } ;;
       firmware)  # what esphome/build.sh needs first: the node tools, ESPHome, this tree's WASM build at the board's scale
-        board=${1:-}; boards=$(cd "$ROOT/boards" && ls *.json | sed 's/\.json$//' | tr '\n' ' ')
+        # a board id, or a board's other image (waveshare-p4-86-v3: chip v3.x); the board is the one its YAML includes
+        board=${1:-}; boards=$(cd "$ROOT/esphome" && ls facet-*.yaml | sed 's/^facet-//; s/\.yaml$//' | grep -v '^virtual$' | tr '\n' ' ')
         [ -n "$board" ] || { echo "./facet build firmware <board>: one of $boards"; exit 2; }
-        [ -f "$ROOT/boards/$board.json" ] || { echo "no board $board: one of $boards"; exit 2; }
+        [ -f "$ROOT/esphome/facet-$board.yaml" ] && [ "$board" != virtual ] || { echo "no board $board: one of $boards"; exit 2; }
         command -v "${ESPHOME:-esphome}" >/dev/null || { echo "ESPHome is not installed (pip install esphome, or set ESPHOME)"; exit 2; }
-        scale=$(node -p "require('$ROOT/boards/$board.json').scale")
+        bid=$(sed -n 's|^ *board: *!include \.\./boards/\([a-z0-9-]*\)\.json.*|\1|p' "$ROOT/esphome/facet-$board.yaml" | head -1)
+        scale=$(node -p "require('$ROOT/boards/$bid.json').scale")
         [ -f "$OUT/$scale/fw.wasm" ] || build_wasm "$LOG" "$scale" || { echo "BUILD: FAILED (logs $LOG)"; exit 1; }
         step "firmware $board" "$LOG/firmware.log" "$ROOT/esphome/build.sh" "$board" || { echo "BUILD: FAILED (logs $LOG)"; exit 1; }
         echo "images:"; find "${ESPHOME_BUILD_ROOT:-$ROOT/esphome/build}" -path '*/build/*' -name '*.bin' -newer "$LOG" 2>/dev/null | grep -E 'firmware\.(factory|ota)\.bin$|/firmware\.bin$' | sed 's/^/  /'

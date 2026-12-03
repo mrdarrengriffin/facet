@@ -110,7 +110,7 @@ jobs:
           node firmware/release-notes.mjs body "$V" "$prev" > notes.md
           if gh release view "$TAG" >/dev/null 2>&1; then gh release edit "$TAG" --notes-file notes.md
           else gh release create "$TAG" --verify-tag --title "Facet $V" --notes-file notes.md $([ "$CH" = beta ] && echo --prerelease || echo --latest); fi
-          gh release upload "$TAG" out/*/*.bin --clobber
+          gh release upload "$TAG" $(find out -name "*.bin") --clobber   # every image (a board variant's in out/<board>/<sub>/)
       - name: The channels' firmware assets (what the docs site serves; a release is Release's and Beta's)
         run: |
           for R in $([ "$CH" = beta ] && echo firmware-beta || echo firmware firmware-beta); do

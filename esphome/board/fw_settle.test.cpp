@@ -86,6 +86,10 @@ int main() {
     { const std::string f = fresh_url(channel_url(b, "dev"), 123); EXPECT(f.substr(0, f.rfind('/') + 1) == "https://example.org/firmware/guition-4848s040/"); }
     EXPECT(channel_url(b, nullptr) == b);
     EXPECT(channel_url("https://example.org/manifest.json", "dev") == "https://example.org/manifest.json");
+    // a board variant's own folder (the Waveshare's chip v3.x image, #237): its channels stay in that folder
+    const std::string v3 = "https://example.org/firmware/waveshare-p4-86/v3/ota.json";
+    EXPECT(channel_url(v3, "beta") == "https://example.org/firmware/waveshare-p4-86/v3/ota-beta.json");
+    EXPECT(channel_url(v3, "dev") == "https://example.org/firmware/waveshare-p4-86/v3/ota-dev.json");
   }
   {  // a channel change checks nothing itself; the next step saves the settings, then checks the last one, once
     Channel ch;

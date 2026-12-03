@@ -5,6 +5,8 @@ export type Board = {
   inches: number; scale: string; touch: string; flash: string; speaker: boolean; status: string; memory?: { keep_pages: number; keep_floor_kb?: number };
   performance?: { tap_to_frame_ms?: [number, number]; render_ms?: [number, number]; boot_to_kept_s?: number; psram_free_mb_kept?: number; about?: string };
   links?: { label: string; url: string; maker: boolean }[];
+  /** the board's images when it has more than one (sub = their folder under /firmware/<id>/; ESP32-P4 chip v1.x / v3.x) */
+  variants?: { sub: string; build: string; label: string }[];
 };
 export const BOARDS = Object.values(import.meta.glob<Board>('../../../boards/*.json', { eager: true, import: 'default' }))
   .filter((b) => b.status === 'target')

@@ -17,7 +17,7 @@ an ESPHome component, plus each board's hardware.
 ## Build
 
 ```bash
-./facet build firmware waveshare-p4-86      # or guition-4848s040
+./facet build firmware waveshare-p4-86      # or waveshare-p4-86-v3 (chip v3.x), guition-4848s040
 ```
 
 Needs Node, Python 3, [emsdk](https://emscripten.org) and [ESPHome](https://esphome.io) (`pip install esphome`).

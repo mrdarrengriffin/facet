@@ -15,7 +15,8 @@
 // dev build), its release_url the given link (that commit range); no release-notes file.
 //   node firmware/manifests.mjs <dir> <version>
 //   node firmware/manifests.mjs <dir> <dev version> --dev <summary.md> <release url>
-// dir/<board>/facet-<board>-<version>.{factory,ota}.bin must exist; the board's name and chip come from boards/<board>.json.
+// dir/<board>[/<sub>]/facet-<build>-<version>.{factory,ota}.bin must exist (one per boards/<board>.json variant, else
+// <build> = <board>); the board's name and chip come from boards/<board>.json.
 // Refuses a version with "+wip", a missing image and missing release notes. Prints one line per board.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -50,16 +51,22 @@ const boards = readdirSync(dir).filter((b) => existsSync(join(ROOT, 'boards', `$
 if (!boards.length) { console.error(`no <board>/ in ${dir}`); process.exit(1); }
 for (const b of boards) {
   const meta = JSON.parse(readFileSync(join(ROOT, 'boards', `${b}.json`), 'utf8'));
-  const name = `Facet for the ${meta.name}`, chip = meta.chip;
-  if (!meta.name || !chip) { console.error(`boards/${b}.json: needs name and chip`); process.exit(1); }
-  const fac = `facet-${b}-${version}.factory.bin`, ota = `facet-${b}-${version}.ota.bin`;
-  for (const f of [fac, ota]) if (!existsSync(join(dir, b, f))) { console.error(`${b}: missing ${f}`); process.exit(1); }
-  const md5 = createHash('md5').update(readFileSync(join(dir, b, ota))).digest('hex');
-  for (const SUFFIX of SUFFIXES) {
-    if (CH !== 'dev') writeFileSync(join(dir, b, `manifest${SUFFIX}.json`), JSON.stringify({ name, version, home_assistant_domain: 'esphome', new_install_prompt_erase: true,
-      builds: [{ chipFamily: chip, parts: [{ path: fac, offset: 0 }] }] }, null, 2) + '\n');
-    writeFileSync(join(dir, b, `ota${SUFFIX}.json`), JSON.stringify({ name, version, builds: [{ chipFamily: chip, ota: { path: ota, md5,
-      release_url: releaseUrl, summary } }], notes }, null, 2) + '\n');
+  if (!meta.name || !meta.chip) { console.error(`boards/${b}.json: needs name and chip`); process.exit(1); }
+  // one image per board, or one per variant (boards/<id>.json variants: the Waveshare's chip v1.x and v3.x, #237), each
+  // in its own folder with its own manifests, so a panel is only ever offered its own image
+  const variants = meta.variants ?? [{ sub: '', build: b }];
+  for (const v of variants) {
+    const d = join(dir, b, v.sub), build = v.build ?? b;
+    const name = `Facet for the ${meta.name}${v.label && variants.length > 1 ? ` (${v.label})` : ''}`, chip = meta.chip;
+    const fac = `facet-${build}-${version}.factory.bin`, ota = `facet-${build}-${version}.ota.bin`;
+    for (const f of [fac, ota]) if (!existsSync(join(d, f))) { console.error(`${b}${v.sub ? `/${v.sub}` : ''}: missing ${f}`); process.exit(1); }
+    const md5 = createHash('md5').update(readFileSync(join(d, ota))).digest('hex');
+    for (const SUFFIX of SUFFIXES) {
+      if (CH !== 'dev') writeFileSync(join(d, `manifest${SUFFIX}.json`), JSON.stringify({ name, version, home_assistant_domain: 'esphome', new_install_prompt_erase: true,
+        builds: [{ chipFamily: chip, parts: [{ path: fac, offset: 0 }] }] }, null, 2) + '\n');
+      writeFileSync(join(d, `ota${SUFFIX}.json`), JSON.stringify({ name, version, builds: [{ chipFamily: chip, ota: { path: ota, md5,
+        release_url: releaseUrl, summary } }], notes }, null, 2) + '\n');
+    }
+    console.log(`${b}${v.sub ? `/${v.sub}` : ''} ${version}: ${SUFFIXES.map((x) => `${CH === 'dev' ? '' : `manifest${x}.json + `}ota${x}.json`).join(', ')} (ota md5 ${md5})`);
   }
-  console.log(`${b} ${version}: ${SUFFIXES.map((x) => `${CH === 'dev' ? '' : `manifest${x}.json + `}ota${x}.json`).join(', ')} (ota md5 ${md5})`);
 }

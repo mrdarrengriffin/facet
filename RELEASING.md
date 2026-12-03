@@ -50,7 +50,8 @@ moving from Dev back to Beta or Release waits for that channel's next version. W
 `+wip` or build-stamped version) are never published.
 
 Pushing a tag starts `.github/workflows/release.yml`. It refuses anything but `vX.Y.Z` and `vX.Y.Z-beta.N`, waits
-for CI and Firmware to be green on the tagged commit, builds both boards, checks each image says the version (never
+for CI and Firmware to be green on the tagged commit, builds every image (one per board, two for the Waveshare: chip v1.x
+and chip v3.x, from `boards/<id>.json` `variants`), checks each image says the version (never
 `+wip`), and publishes:
 
 - the tag's GitHub release with its images: the latest release for `vX.Y.Z`, a pre-release for a beta;
@@ -58,7 +59,9 @@ for CI and Firmware to be green on the tagged commit, builds both boards, checks
   as `manifest-beta.json` + `ota-beta.json`, and is both the `firmware` and the `firmware-beta` asset; a beta writes
   the beta pair only, as `firmware-beta`;
 - a docs deploy, which serves `manifest.json` + `ota.json` (Release) and `manifest-beta.json` + `ota-beta.json` (Beta)
-  per board, beside the Dev channel's `ota-dev.json`. The Install page offers Release / Beta.
+  per board, beside the Dev channel's `ota-dev.json`. The Install page offers Release / Beta. A board variant's image
+  (the Waveshare's chip v3.x) has the same files in its own folder, `firmware/<board>/<sub>/` (`v3/`), so a panel is
+  only ever offered its own chip's image.
 
 ## Screen channels
 
@@ -222,7 +225,7 @@ A failed check stops the day.
 4. `node firmware/release-notes.mjs changes V vPREV >> release-notes/V.md`, then `node firmware/release-notes.mjs check V`:
    the notes are written, read well, have their pictures and end with All changes; then the cross-check (Release
    notes, above) against 3a's list, fixing what is stale.
-5. `node firmware/release-prep.mjs V`: sets `facet_version` in both `esphome/facet-*.yaml`, publishes the Updates
+5. `node firmware/release-prep.mjs V`: sets `facet_version` in every `esphome/facet-*.yaml`, publishes the Updates
    entry titled "Facet V" (a trailing `.0` dropped: "Facet 0.6"; draft it first) dated today. `git diff --stat` shows
    those files only. A beta changes nothing here (its YAMLs are stamped at build, it gets no Updates entry).
 6. `(cd site && FACET_DOCS_BASE=/facet/ FACET_DOCS_OUT=dist.release npm run build)`: `check-dist: N pages, 0 faults`.

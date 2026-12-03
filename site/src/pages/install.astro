@@ -13,6 +13,7 @@ const boards = BOARDS.map((b) => ({
   name: b.name,
   about: `${screenOf(b)}, ${b.chip}${b.radio ? ` with an ${b.radio} for Wi-Fi and Bluetooth` : ''}.`,
   ways: wifiWays(b),
+  variants: b.variants ?? [],
 }));
 const headings: Heading[] = [
   { depth: 2, slug: 'before', text: 'Before you start' },
@@ -41,11 +42,13 @@ const manifest = (id: string) => url(`/firmware/${id}/manifest.json`);
     <li>A computer with <strong>Chrome or Edge</strong>. Flashing uses Web Serial, which other browsers (and phones) do not have.</li>
     <li>A USB-C cable that carries data, not only power.</li>
     <li>Home Assistant with the ESPHome integration (it is built in).</li>
+    <li>For a Waveshare panel: its <strong>chip revision</strong>, v1.x or v3.x. Each needs its own image. ESPHome's or esptool's
+      log says it when it connects (<code>ESP32-P4 (revision v3.2)</code>, or <code>chip revision: v1.3</code> in the panel's boot log). Waveshare ships v3.x now.</li>
   </ul>
 
   <h2 id="install">Install</h2>
   <ol>
-    <li>Pick your panel.</li>
+    <li>Pick your panel (and, for a Waveshare, its chip revision).</li>
     <li>Plug it into the computer and press <strong>Install</strong>, then choose its USB port.</li>
     <li>For a first install, say yes to <strong>erase the device</strong>. Flashing takes a minute or two; leave the cable in.</li>
   </ol>
@@ -55,7 +58,7 @@ const manifest = (id: string) => url(`/firmware/${id}/manifest.json`);
     {
       boards.map((b, i) => (
         <label class="board">
-          <input type="radio" name="board" value={b.id} data-manifest={manifest(b.id)} checked={i === 0} />
+          <input type="radio" name="board" value={b.id} data-manifest={manifest(b.id)} data-variants={b.variants.length > 1 ? 'y' : undefined} checked={i === 0} />
           <span class="board__name">{b.name}</span>
           <span class="board__about">{b.about}</span>
           <span class="board__ways">Set up with {b.ways}</span>
@@ -63,6 +66,21 @@ const manifest = (id: string) => url(`/firmware/${id}/manifest.json`);
       ))
     }
   </fieldset>
+
+  {
+    boards.filter((b) => b.variants.length > 1).map((b) => (
+      <fieldset class="boards chips" data-chips={b.id} hidden>
+        <legend class="facet-label">Chip revision</legend>
+        {b.variants.map((v, i) => (
+          <label class="board">
+            <input type="radio" name={`chip-${b.id}`} value={v.sub || 'base'} checked={i === 0} />
+            <span class="board__name">{v.label}</span>
+            <span class="board__about">{v.sub ? 'Newer panels. Shown as revision v3.0 or later.' : 'Earlier panels. Shown as revision v1.x.'}</span>
+          </label>
+        ))}
+      </fieldset>
+    ))
+  }
 
   <fieldset class="boards channels" data-channels hidden>
     <legend class="facet-label">Channel</legend>
@@ -195,12 +213,26 @@ const manifest = (id: string) => url(`/firmware/${id}/manifest.json`);
   // it (Beta, .github/workflows/release.yml); the channel choice shows only while the Beta manifest exists
   const button = document.querySelector<HTMLElement>('[data-install]');
   const channels = document.querySelector<HTMLElement>('[data-channels]');
+  // a board with more than one image (boards/<id>.json variants: the Waveshare's chip v1.x and v3.x) shows its chip
+  // revision choice; a variant's manifests are in its own folder (/firmware/<board>/v3/manifest.json). A variant that
+  // only has a Beta image yet (no Release manifest) installs from Beta
   const pick = () => {
     const b = document.querySelector<HTMLInputElement>('[data-boards] input[name="board"]:checked');
+    document.querySelectorAll<HTMLElement>('[data-chips]').forEach((f) => (f.hidden = f.dataset.chips !== b?.value));
+    const chip = b?.dataset.variants ? document.querySelector<HTMLInputElement>(`[data-chips="${b.value}"] input:checked`)?.value : '';
+    const sub = chip && chip !== 'base' ? chip : ''; // 'base' = the board's own folder
     const beta = document.querySelector<HTMLInputElement>('[data-channels] input[value="beta"]')?.checked;
-    if (button && b?.dataset.manifest) button.setAttribute('manifest', beta ? b.dataset.manifest.replace(/manifest\.json$/, 'manifest-beta.json') : b.dataset.manifest);
+    if (!button || !b?.dataset.manifest) return;
+    const base = sub ? b.dataset.manifest.replace(/manifest\.json$/, `${sub}/manifest.json`) : b.dataset.manifest;
+    const set = (useBeta: boolean) => button.setAttribute('manifest', useBeta ? base.replace(/manifest\.json$/, 'manifest-beta.json') : base);
+    set(Boolean(beta));
+    if (sub && !beta)
+      fetch(base, { method: 'HEAD', cache: 'no-store' })
+        .then((r) => { if (!r.ok) set(true); })
+        .catch(() => {});
   };
-  document.querySelectorAll<HTMLInputElement>('[data-boards] input, [data-channels] input').forEach((r) => r.addEventListener('change', pick));
+  document.querySelectorAll<HTMLInputElement>('[data-boards] input, [data-channels] input, [data-chips] input').forEach((r) => r.addEventListener('change', pick));
+  pick();
   const first = document.querySelector<HTMLInputElement>('[data-boards] input[name="board"]')?.dataset.manifest;
   if (first && channels)
     fetch(first.replace(/manifest\.json$/, 'manifest-beta.json'), { cache: 'no-store' })
@@ -226,7 +258,7 @@ const manifest = (id: string) => url(`/firmware/${id}/manifest.json`);
   };
   const target = (dialog: any) => {
     // the manifest URL the dialog installs from: /firmware/<board>/manifest(-beta).json
-    const m = /\/firmware\/([^/]+)\/manifest(-beta)?\.json/.exec(String(dialog.manifestPath || ''));
+    const m = /\/firmware\/([^/]+(?:\/v\d+)?)\/manifest(-beta)?\.json/.exec(String(dialog.manifestPath || ''));
     return { board: m?.[1] || 'unknown', channel: m?.[2] ? 'beta' : 'release' };
   };
   const onState = (dialog: any, s: Flash) => {

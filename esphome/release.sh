@@ -16,12 +16,14 @@ V=${1:?usage: esphome/release.sh <version> [out dir]}
 OUT=${2:-$ROOT/site/public/firmware}
 T=v$V
 git -C "$ROOT" rev-parse -q --verify "refs/tags/$T" >/dev/null || { echo "no tag $T (tag the release commit first)"; exit 1; }
-BOARDS=$(cd "$ROOT/boards" && ls *.json | sed 's/\.json$//')
-for b in $BOARDS; do
+# every image: board:build:sub, one per board or per boards/<id>.json variant (the Waveshare's chip v1.x and v3.x, #237)
+IMAGES=$(cd "$ROOT/boards" && jq -r '. as $b | ($b.variants // [{sub: "", build: $b.id}])[] | "\($b.id):\(.build // $b.id):\(.sub)"' *.json)
+for i in $IMAGES; do
+  b=${i#*:}; b=${b%%:*}
   y=$(git -C "$ROOT" show "$T:esphome/facet-$b.yaml" | sed -n 's/^ *facet_version: *\([^ #]*\).*/\1/p')
   [ "$y" = "$V" ] || { echo "esphome/facet-$b.yaml at $T says facet_version $y, not $V"; exit 1; }
 done
-echo "tag $T ($(git -C "$ROOT" rev-parse --short "$T^{}")); both YAMLs say $V"
+echo "tag $T ($(git -C "$ROOT" rev-parse --short "$T^{}")); every YAML says $V"
 # CI must be green on the exact commit tagged: every workflow that ran on it (CI, Firmware) succeeded, none still running
 SHA=$(git -C "$ROOT" rev-parse "$T^{}")
 runs=$(gh run list --commit "$SHA" --json workflowName,status,conclusion -q '.[] | "\(.workflowName)=\(.status)/\(.conclusion)"' 2>/dev/null) || { echo "cannot read CI for $SHA (gh signed in?)"; exit 1; }
@@ -41,19 +43,20 @@ export FW_OUT="$W/renderer/out" FW_CACHE="${FACET_RELEASE_CACHE:-$HOME/.cache/fa
 echo "building the tag's WASM (both densities) ..."
 (cd "$W/renderer" && ./build.sh) > "$OUT/build-wasm.log" 2>&1 || { echo "WASM build failed (log $OUT/build-wasm.log)"; exit 1; }
 export ESPHOME_BUILD_ROOT=${ESPHOME_BUILD_ROOT:-$HOME/.esphome-build}
-for b in $BOARDS; do
+for i in $IMAGES; do
+  board=${i%%:*}; b=${i#*:}; sub=${b#*:}; b=${b%%:*}; o="$OUT/$board${sub:+/$sub}"
   suffix=$(sed -n 's/^ *build_suffix: *"\([^"]*\)".*/\1/p' "$W/esphome/facet-$b.yaml")
   name=$(sed -n 's/^ *name: *\([a-z0-9-]*\).*/\1/p' "$W/esphome/facet-$b.yaml" | head -1)
   B="$ESPHOME_BUILD_ROOT/$name$suffix/build"
   rm -f "$B/firmware.factory.bin" "$B/firmware.ota.bin"
   echo "building $b ..."
   (cd "$W" && FACET_VERSION=$V esphome/build.sh "$b" compile) > "$OUT/build-$b.log" 2>&1 || { echo "$b: build failed (log $OUT/build-$b.log)"; exit 1; }
-  mkdir -p "$OUT/$b"
-  cp "$B/firmware.factory.bin" "$OUT/$b/facet-$b-$V.factory.bin"
-  cp "$B/firmware.ota.bin" "$OUT/$b/facet-$b-$V.ota.bin"
-  txt=$(strings "$OUT/$b/facet-$b-$V.ota.bin")  # whole, then grep (grep -q in a pipe: SIGPIPE fails it under pipefail)
+  mkdir -p "$o"
+  cp "$B/firmware.factory.bin" "$o/facet-$b-$V.factory.bin"
+  cp "$B/firmware.ota.bin" "$o/facet-$b-$V.ota.bin"
+  txt=$(strings "$o/facet-$b-$V.ota.bin")  # whole, then grep (grep -q in a pipe: SIGPIPE fails it under pipefail)
   grep -qx -- "$V" <<<"$txt" || { echo "$b: the image does not say $V"; exit 1; }
   ! grep -q -- '+wip' <<<"$txt" || { echo "$b: the image says +wip"; exit 1; }
-  echo "$b: $V, $(du -h "$OUT/$b/facet-$b-$V.ota.bin" | cut -f1) OTA"
+  echo "$b: $V, $(du -h "$o/facet-$b-$V.ota.bin" | cut -f1) OTA"
 done
 node "$ROOT/firmware/manifests.mjs" "$OUT" "$V"

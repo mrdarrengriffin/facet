@@ -1,6 +1,6 @@
 #!/bin/bash
 # Facet panel firmware (README.md): generate what the YAML needs, then compile with ESPHome.
-#   esphome/build.sh <board-id> [prepare|config|compile]   default compile; board ids = boards/*.json
+#   esphome/build.sh <board-id>|<build> [prepare|config|compile]   default compile; board ids = boards/*.json
 # prepare = gen/<board>/facet_wb (firmware/bundle.mjs, the release feature set at the board's scale),
 # the panel's editor (workbench/scripts/editor-device.mjs into gen/<board>/facet_wb, FW_WEB=0 skips it),
 # gen/settings.yaml (firmware/settings_yaml.mjs) and, on a board with a speaker, the sound bank in
@@ -12,11 +12,14 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(dirname "$HERE")
-id=${1:?usage: esphome/build.sh <board-id> [prepare|config|compile]}; step=${2:-compile}
+# <build> = a board id, or a board's other image (facet-<build>.yaml, e.g. waveshare-p4-86-v3: chip v3.x, #237); the
+# board is the boards/<id>.json the YAML includes, and gen/ is per board
+build=${1:?usage: esphome/build.sh <board-id>|<build> [prepare|config|compile]}; step=${2:-compile}
+yaml="$HERE/facet-$build.yaml"
+[ -f "$yaml" ] || { echo "no $yaml ($(cd "$HERE" && ls facet-*.yaml | sed 's/^facet-//; s/\.yaml$//' | tr '\n' ' '))"; exit 2; }
+id=$(sed -n 's|^ *board: *!include \.\./boards/\([a-z0-9-]*\)\.json.*|\1|p' "$yaml" | head -1)
 B="$ROOT/boards/$id.json"
-[ -f "$B" ] || { echo "no board $id ($(cd "$ROOT/boards" && ls *.json | sed 's/\.json$//' | tr '\n' ' '))"; exit 2; }
-yaml="$HERE/facet-$id.yaml"
-[ -f "$yaml" ] || { echo "no $yaml"; exit 2; }
+[ -f "$B" ] || { echo "no board for $yaml ($id)"; exit 2; }
 scale=$(node -p "require('$B').scale"); speaker=$(node -p "require('$B').speaker === true")
 node "$ROOT/firmware/bundle.mjs" --density "$scale" ${FACET_VERSION:+--version "$FACET_VERSION"} --out "$HERE/gen/$id"
 # the Facet editor the panel serves at its address (workbench/scripts/editor-device.mjs, after bundle.mjs: that one
