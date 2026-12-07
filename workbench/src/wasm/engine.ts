@@ -280,6 +280,14 @@ export class Engine {
     let ok = 0, why = '';
     try {
       const r = await fetch(`/api/wasm/web?url=${encodeURIComponent(url)}`, { cache: 'no-store' });
+      if (this.alive && this.m._fw_net_status) {  // the site's status and rate-limit headers (core/net.h head())
+        const st = Number(r.headers.get('x-facet-status') || 0);
+        if (st) this.m._fw_net_status(id, st);
+        for (const k of ['x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-reset', 'retry-after']) {
+          const v = r.headers.get(k);
+          if (v) this.withStr(k, (pk) => this.withStr(v, (pv) => this.m._fw_net_header(id, pk, pv)));
+        }
+      }
       if (!r.ok || !r.body) why = (await r.text().catch(() => '')).slice(0, 120) || `HTTP ${r.status}`;
       else {
         const rd = r.body.getReader();

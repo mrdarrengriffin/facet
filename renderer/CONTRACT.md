@@ -423,7 +423,8 @@ linked panel shows no sample words); the Calendar's moving-clock memory test.
 **C51b. Home Assistant is optional: a screen's Source lists a keyless public source first, then one entry per Home
 Assistant integration.** A screen's `source` setting offers, in order: a public API that needs no account or key (the
 default, read by the panel itself through `core/net.h`, asking only for what the screen shows: a small box round home,
-a few reads a minute while the feed is shown); then one entry per Home Assistant integration that provides the data,
+only while the feed is shown, and within the API's daily quota shared by every panel on the same public IP: a 429 waits
+until its reset, `core/net.h` head()); then one entry per Home Assistant integration that provides the data,
 named for it ("FlightRadar24", "Met Office": sources.json `detect.integration`), listed greyed and not pickable, "Not set
 up in Home Assistant", while Home Assistant does not have that integration (checked each time the Source sheet opens),
 so people see what they could add. A screen may default to `auto` instead: the Home Assistant source when Home Assistant has its data, else the public one (Weather: Home Assistant's forecast when it has a weather entity, else Open-Meteo); a picked source always wins (core/sources.h auto_adapter). `sample` is for the docs, the workbench and the tests only: a panel build never

@@ -457,6 +457,13 @@ inline bool watched(const std::string &e) {
       if (p.first == e) return true;
   return false;
 }
+// something built reads attribute a of entity e (a feed tells its own screen from a Home card: the parts each binds)
+inline bool watched(const std::string &e, const std::string &a) {
+  for (const Bound *b : S().bounds)
+    for (const Pair &p : b->pairs)
+      if (p.first == e && p.second == a) return true;
+  return false;
+}
 // the host's new value: kept; bound components that read it repaint on the next tick (from a shallow stack)
 inline void put(const std::string &e, const std::string &a, const std::string &v) {
   State &s = S();

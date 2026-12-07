@@ -8,12 +8,14 @@
 //   floor as a picture's download) so a TLS handshake never starves Wi-Fi or LVGL. The body grows in PSRAM (a
 //   std::string past the IDF's internal-malloc threshold) and is handed over whole, moved, on the LVGL task
 //   (fw::net::give / finish from an lv_timer, 100 ms): never two copies of it.
-//   How often is the feed's call (core/flights_source.cpp: every 10 s while its screen or Home card shows, backing off
-//   on errors). Each read logs its bytes, time and the internal RAM left at its lowest (tag facet_net, INFO); a failure
+//   The answer's status and rate-limit headers (x-ratelimit-*, Retry-After) go to the renderer with it (fw::net::status /
+//   header, core/net.h head()). How often is the feed's call (core/flights_source.cpp: to adsb.lol's daily budget). Each read logs its bytes, time and the internal RAM left at its lowest (tag facet_net, INFO); a failure
 //   is a WARN with its reason ("couldn't reach the site", "the site answered 429", "too much data", "timeout (10 s)").
 #pragma once
 #include <atomic>
 #include <deque>
+#include <strings.h>
+#include <vector>
 #include <mutex>
 #include <string>
 #include "esp_heap_caps.h"
@@ -31,7 +33,7 @@ constexpr int READ_MS = 10000;
 constexpr size_t PSRAM_FOR_BODY = 160 * 1024;  // the body's room (MAX_BODY + growth), asked of PSRAM before a read
 
 struct Req { uint32_t id; std::string url; };
-struct Res { uint32_t id; bool ok; std::string body, why; };
+struct Res { uint32_t id; bool ok; std::string body, why; int status = 0; std::vector<std::pair<std::string, std::string>> head; };
 struct State {
   std::mutex m;
   std::deque<Req> queue;
@@ -44,6 +46,13 @@ struct State {
 };
 inline State &S() { static State s; return s; }
 
+// the response headers a feed paces itself by (esp_http_client hands them only to the event handler)
+inline esp_err_t on_event(esp_http_client_event_t *e) {
+  if (e->event_id == HTTP_EVENT_ON_HEADER && e->user_data && e->header_key && e->header_value)
+    for (const char *k : {"x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-reset", "retry-after"})
+      if (!strcasecmp(e->header_key, k)) ((Res *) e->user_data)->head.push_back({k, std::string(e->header_value).substr(0, 40)});
+  return ESP_OK;
+}
 inline void read(const std::string &url, Res &r) {
   const int64_t t0 = esp_timer_get_time();
   if (fw::device::images::low_memory(PSRAM_FOR_BODY)) { r.why = "the panel is low on memory"; return; }
@@ -54,6 +63,8 @@ inline void read(const std::string &url, Res &r) {
   c.buffer_size = 2048;
   c.buffer_size_tx = 1024;
   c.disable_auto_redirect = true;
+  c.event_handler = on_event;
+  c.user_data = &r;
 #ifdef FW_IMG_CRT_BUNDLE
   c.crt_bundle_attach = esp_crt_bundle_attach;
 #endif
@@ -69,8 +80,10 @@ inline void read(const std::string &url, Res &r) {
     if (esp_http_client_open(h, 0) != ESP_OK) { r.why = late() ? "timeout (10 s)" : "couldn't reach the site"; goto out; }
     len = esp_http_client_fetch_headers(h);
     status = esp_http_client_get_status_code(h);
+    r.status = status;
     low = std::min(low, heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
     if ((status == 301 || status == 302 || status == 303 || status == 307 || status == 308) && hop < 3) {
+      r.head.clear();  // the next hop's headers count
       if (esp_http_client_set_redirection(h) != ESP_OK) { r.why = "a redirect without a Location"; goto out; }
       esp_http_client_close(h);
       continue;
@@ -149,7 +162,7 @@ inline void worker(void *) {
       }
       continue;
     }
-    Res r{q.id, false, {}, {}};
+    Res r{q.id, false, {}, {}, 0, {}};
     read(q.url, r);
     fw::stacks::note(fw::stacks::NET);
     std::lock_guard<std::mutex> l(s.m);
@@ -175,6 +188,8 @@ inline void pump(lv_timer_t *) {
     } else if (s.task && !s.queue.empty()) xTaskNotifyGive(s.task);
   }
   for (Res &r : done) {
+    if (r.status) fw::net::status(r.id, r.status);
+    for (const auto &kv : r.head) fw::net::header(r.id, kv.first, kv.second);
     if (r.ok) fw::net::give(r.id, std::move(r.body));
     else fw::net::finish(r.id, false, r.why);
   }

@@ -42,6 +42,9 @@ const set = (t, id, v) => t.b.str(id, (p) => t.b.str(v, (q) => t.b.m._fw_setting
 const lab = (t, cmd, arg = '') => t.b.str(cmd, (c) => t.b.str(arg, (a) => t.b.m.UTF8ToString(t.b.m._fw_lab(t.b.stage, c, a))));
 const feed = (t, a) => lab(t, 'value', `panel.flights|${a}`);
 const planes = (t) => JSON.parse(feed(t, 'planes') || '[]');
+const pts = (t) => t.web.asked.filter((u) => /adsb\.lol/.test(u));  // the aircraft reads (route lookups aside)
+// the fake clock in big steps (a day in 5 s ticks): the budget tests
+const leap = (t, ms, step = 5000) => { const end = t.b.t + ms; while (t.b.t < end) { t.b.t += step - 16; t.b.tick(); t.ha.flush(); } };
 const deck = (params) => ({ v: 2, rev: 9, start: 'h', pages: [
   { id: 'h', kind: 'home', name: 'Test', cards: [{ t: 'page', page: 'o', size: 'm' }] },
   { id: 'o', kind: 'overhead', params }] });
@@ -116,25 +119,59 @@ export default {
       await open(t, { min_alt: '3000' });
       t.eq(routeOf(t), 'Amsterdam → Edinburgh', '3,000 ft: the low one is gone');
     } },
-    { name: 'adsb.lol: the panel reads only the circle round home, every 10 s; offline keeps the last aircraft', async run(t) {
+    { name: 'adsb.lol: the panel reads only the circle round home, every 60 s with the screen open; offline keeps the last aircraft', async run(t) {
       home(t);
       t.web.serve(/^https:\/\/api\.adsb\.lol\/v2\/point\//, { ac: [rs(A), rs({ ...C, em: 'general' }), rs(LOW)] });
       await open(t, { source: 'adsb_lol', range: '25' });
       t.wait(300);
-      const pts = () => t.web.asked.filter((u) => /adsb\.lol/.test(u));  // the aircraft reads (route lookups aside)
-      t.ok(pts().length >= 1, 'it asked');
-      t.eq(pts()[0], 'https://api.adsb.lol/v2/point/52.000/0.000/14', 'home and a radius of 25 km in nautical miles, rounded up');
+      t.ok(pts(t).length >= 1, 'it asked');
+      t.eq(pts(t)[0], 'https://api.adsb.lol/v2/point/52.000/0.000/14', 'home and a radius of 25 km in nautical miles, rounded up');
       t.eq(routeOf(t), 'EEE5', 'the closest leads (no route from this source: the callsign)');
       t.ok(!planes(t).some((p) => p[5] === 'ccc333'), '30 km is outside 25 km');
-      const n = pts().length; t.wait(10500);
-      t.ok(pts().length === n + 1, `one more read after 10 s (${pts().length - n})`);
-      t.web.status(/adsb\.lol/, 'timeout'); t.wait(10500);
-      t.has(t.texts(), /offline · last known/i, 'the stale tag'); t.eq(routeOf(t), 'EEE5', 'the last aircraft stay');
-      const k = pts().length; t.wait(10500);
-      t.eq(pts().length, k, 'after a failure: no read 10 s on');
-      t.wait(10500); t.eq(pts().length, k + 1, 'the next read 20 s on (backoff)');
-      t.web.serve(/adsb\.lol/, { ac: [rs(A)] }); t.wait(41000);
-      t.ok(!t.texts().some((x) => /offline · last known/i.test(x)), 'a good read clears the tag');
+      const n = pts(t).length; t.wait(30000);
+      t.eq(pts(t).length, n, 'no read 30 s on (the daily quota: #240)');
+      t.wait(30500); t.eq(pts(t).length, n + 1, 'one more read 60 s on');
+      t.web.status(/adsb\.lol/, 'couldn\'t reach the site'); t.wait(60500);
+      t.has(t.texts(), /^offline · last known$/i, 'a network failure: offline'); t.eq(routeOf(t), 'EEE5', 'the last aircraft stay');
+      const k = pts(t).length; t.wait(60500);
+      t.eq(pts(t).length, k, 'after a failure: no read 60 s on');
+      t.wait(60500); t.eq(pts(t).length, k + 1, 'the next read 120 s on (backoff)');
+      t.web.serve(/adsb\.lol/, { ac: [rs(A)] }); t.wait(240500);
+      t.ok(!t.texts().some((x) => /last known/i.test(x)), 'a good read clears the tag');
+    } },
+    { name: 'adsb.lol 429: nothing read until x-ratelimit-reset, "rate limited · last known", back after the reset (#240)', async run(t) {
+      home(t);
+      t.web.serve(/adsb\.lol\/v2\/point\//, { ac: [rs(A), rs(LOW)] }, { 'x-ratelimit-limit': '500, 500;w=86400', 'x-ratelimit-remaining': '400', 'x-ratelimit-reset': '40000' });
+      await open(t, { source: 'adsb_lol' }); t.wait(300);
+      t.eq(routeOf(t), 'EEE5', 'read');
+      t.web.limit(/adsb\.lol\/v2\/point\//, { reset: 3 * 3600 }); t.wait(60500);
+      const n = pts(t).length;
+      t.has(t.texts(), /^rate limited · last known$/i, 'a 429 says rate limited');
+      t.ok(!t.texts().some((x) => /offline/i.test(x)), 'never offline for a 429');
+      t.eq(routeOf(t), 'EEE5', 'the last aircraft stay');
+      t.ok(/daily limit is reached, back in about 3 h/.test(feed(t, 'found')), `Settings says why and when (${feed(t, 'found')})`);
+      leap(t, 3 * 3600 * 1000 - 120000);
+      t.eq(pts(t).length, n, 'nothing read until the reset');
+      t.web.serve(/adsb\.lol\/v2\/point\//, { ac: [rs(A)] }); leap(t, 150000);
+      t.eq(pts(t).length, n + 1, 'read again once the reset is past');
+      t.ok(!t.texts().some((x) => /last known/i.test(x)), 'the tag clears');
+      // a fresh start inside the limit: no aircraft yet, so the screen says so and when it is back
+      t.web.limit(/adsb\.lol\/v2\/point\//, { reset: 1200, retry: 1500 });
+      await open(t, { source: 'adsb_lol', range: '10' }); t.wait(300);
+      t.has(t.texts(), 'Rate limited', 'no aircraft yet: Rate limited'); t.has(t.texts(), /^Back in about 25 min \(daily limit\)\.$/, 'when it is back, whole (Retry-After when larger)');
+    } },
+    { name: 'adsb.lol budget: a panel showing only the Home card all day stays well under 500 reads (#240)', async run(t) {
+      home(t);
+      t.web.serve(/adsb\.lol\/v2\/point\//, { ac: [rs(A)] });
+      await t.device(deck({ source: 'adsb_lol' })); t.wait(300);
+      t.ok(t.part('card'), 'Home with the Overhead card');
+      const n0 = pts(t).length; leap(t, 24 * 3600 * 1000);
+      const day = pts(t).length - n0;
+      t.ok(day >= 100 && day <= 150, `the Home card alone: ${day} reads in 24 h (every 10 min; 3 panels < 500)`);
+      // the quota's last 100: what is left is spread to its reset (as if 3 panels shared it)
+      t.web.serve(/adsb\.lol\/v2\/point\//, { ac: [rs(A)] }, { 'x-ratelimit-remaining': '30', 'x-ratelimit-reset': '36000' });
+      leap(t, 11 * 60000); const n1 = pts(t).length; leap(t, 3 * 3600 * 1000);
+      t.ok(pts(t).length - n1 <= 3, `low quota: paced to the reset (${pts(t).length - n1} reads in 3 h, not 18)`);
     } },
     // ---- the route lookup (#157): adsbdb.com by callsign, after any adapter, cached, one at a time, plausible only
     { name: 'route lookup: an ADS-B flight with a known route shows from → to on the hero, its row, the details and the Home card', async run(t) {

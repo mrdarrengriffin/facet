@@ -153,12 +153,19 @@ export class FakeImg {
 // ---------------------------------------------------------------- fake web (the feeds' direct sources)
 // What the WASM host does for a feed's web read (core/net.h): the device lists the URLs it wants, the host streams the
 // body back (fw_net_chunk) and ends it (fw_net_got). serve(match, body | (url) => body) answers URLs matching (a
-// RegExp or a prefix); status(match, why) fails them; hang(match) never answers (the device times out). asked = every
-// URL read, in order; unknown URLs fail "not found". Never the real internet.
+// RegExp or a prefix); status(match, why) fails them; limit(match, {reset, remaining, limit, retry}) answers 429 with
+// adsb.lol's rate-limit headers (fw_net_status / fw_net_header); serve(match, body, head) adds headers to an answer;
+// hang(match) never answers (the device times out). asked = every URL read, in order; unknown URLs fail "not found".
+// Never the real internet.
 export class FakeWeb {
   constructor(t) { this.t = t; this.rules = []; this.asked = []; }
   rule(match, r) { this.rules.unshift({ match, ...r }); return this; }
-  serve(match, body) { return this.rule(match, { body }); }
+  serve(match, body, head) { return this.rule(match, { body, head }); }
+  limit(match, { reset = 3600, remaining = 0, limit = 500, retry } = {}) {
+    const head = { 'x-ratelimit-limit': `${limit}, ${limit};w=86400`, 'x-ratelimit-remaining': String(remaining), 'x-ratelimit-reset': String(reset) };
+    if (retry !== undefined) head['retry-after'] = String(retry);
+    return this.rule(match, { why: 'the site answered 429', status: 429, head });
+  }
   status(match, why) { return this.rule(match, { why }); }
   hang(match) { return this.rule(match, { hang: true }); }
   flush() {
@@ -168,6 +175,10 @@ export class FakeWeb {
       this.asked.push(url);
       const r = this.rules.find((x) => (x.match instanceof RegExp ? x.match.test(url) : url.startsWith(x.match)));
       if (r?.hang) { this.t.log.push(`web: ${url} (no answer)`); continue; }
+      if (r && m._fw_net_status) {
+        m._fw_net_status(id, r.status || (r.why ? 0 : 200));
+        for (const [k, v] of Object.entries(r.head || {})) this.t.b.str(k, (pk) => this.t.b.str(v, (pv) => m._fw_net_header(id, pk, pv)));
+      }
       const body = r && !r.why ? (typeof r.body === 'function' ? r.body(url) : r.body) : null;
       if (body !== null && body !== undefined) {
         const b = typeof body === 'string' ? body : JSON.stringify(body);

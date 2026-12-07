@@ -10,14 +10,19 @@ const READS = [
 
 /**
  * GET /api/wasm/web?url=<url>: one web read for the WASM module's feeds (core/net.h, core/main.cpp fw_net_gets), made
- * here because those APIs send no CORS headers. Streams the body back as the API sent it (the module caps it).
+ * here because those APIs send no CORS headers. Streams the body back as the API sent it (the module caps it). The
+ * site's status (x-facet-status; a failure is a 502 with "the site answered N") and its rate-limit headers go back with
+ * it, so the module paces itself and tells a 429 from a network failure as on a panel (core/net.h head()).
  */
+const PASS = ['x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-reset', 'retry-after'];
 export const GET: APIRoute = async ({ url: u }) => {
   const url = u.searchParams.get('url') ?? '';
   if (!READS.some((r) => r.test(url))) return new Response('not a read a feed may make', { status: 403 });
   try {
     const r = await fetch(url, { headers: { Accept: 'application/json', 'User-Agent': 'Facet workbench' }, signal: AbortSignal.timeout(15000) });
-    if (!r.ok) return new Response(`the site answered ${r.status}`, { status: 502 });
-    return new Response(r.body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+    const head: Record<string, string> = { 'Cache-Control': 'no-store', 'x-facet-status': String(r.status) };
+    for (const k of PASS) { const v = r.headers.get(k); if (v) head[k] = v; }
+    if (!r.ok) return new Response(`the site answered ${r.status}`, { status: 502, headers: head });
+    return new Response(r.body, { headers: { ...head, 'Content-Type': 'application/json' } });
   } catch (e: any) { return new Response(String(e?.message || e), { status: 502 }); }
 };

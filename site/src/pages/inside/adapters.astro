@@ -57,13 +57,15 @@ if (src == "fr24") {
   return;
 }`;
 const direct = `// a direct read (core/net.h), as the adsb.lol adapter does it
-const uint32_t every = std::min<uint32_t>(POLL_MS << std::min(fails_, 5), 300000);  // backoff after failures
-if (!reading_ && (!fetched_ || lv_tick_elaps(fetched_) >= every - 500)) {
+// every(): 60 s with the screen open, 10 min for its Home card alone, longer after failures (the daily quota)
+if (!reading_ && !held() && (!fetched_ || lv_tick_elaps(fetched_) >= every() - 500)) {
   reading_ = true, fetched_ = lv_tick_get();
   fw::net::get(url, [this](bool ok, const std::string &body, const std::string &why) {
     reading_ = false;
+    const fw::net::Head &h = fw::net::head();           // status + x-ratelimit-* / Retry-After
+    limited_ = h.status == 429;                         // held() until h.reset_s: no reads at all
     if (ok && read_readsb(body, hlat_, hlon_, got_)) err_.clear(), fails_ = 0, have_ = true;
-    else err_ = why.empty() ? "unreadable answer" : why, fails_++;
+    else err_ = why.empty() ? "unreadable answer" : why, fails_ += limited_ ? 0 : 1;
     run();                                              // a round with the answer
   });
 }`;
@@ -257,8 +259,8 @@ node renderer/tools/functional.mjs --ids media_screen,feeds --den 1.5x`} />
   <ul>
     <li><strong>No account, no key.</strong> A source that needs one is not a direct source.</li>
     <li><strong>Only what the screen shows.</strong> Ask for the small area round home, not the world. Bodies are capped (<code>net::MAX_BODY</code>, 128 KB; pass a smaller <code>max</code> when you can); a bigger answer fails "too much data". A read open longer than 15 s fails "timeout".</li>
-    <li><strong>A few reads a minute, only while shown.</strong> The Feed base runs rounds only while the screen or its Home card reads the feed. Set the feed's <code>every_ms</code> to the rate (adsb.lol: 10 s) and keep one read open at a time.</li>
-    <li><strong>Back off.</strong> After a failure wait longer each time (adsb.lol: 20, 40, 80, 160 s, then every 5 minutes). Keep the last good data and say it is stale rather than blanking the screen.</li>
+    <li><strong>Fit the API's daily quota, only while shown.</strong> The Feed base runs rounds only while the screen or its Home card reads the feed; the adapter reads the web only when its interval is over. A keyless quota is per public IP and shared by every panel in the house (adsb.lol: 500 a day), so read rarely: adsb.lol every 60 s while the Overhead screen is open (<code>ha::watched(feed, attribute)</code>: an attribute only the screen binds), every 10 minutes while only its Home card shows, and spread what is left in the quota's last 100 (<code>x-ratelimit-remaining</code>). Keep one read open at a time.</li>
+    <li><strong>Back off, and respect 429.</strong> After a failure wait longer each time (adsb.lol: twice as long, up to 30 minutes). On a 429 (<code>fw::net::head()</code>: the status and the rate-limit headers) read nothing until <code>x-ratelimit-reset</code> / <code>Retry-After</code>. Keep the last good data and say it is stale, with the reason ("offline" or "rate limited"), rather than blanking the screen.</li>
     <li><strong>Its terms next to its row.</strong> Licence, rate limit and CORS go in the row's <code>about</code>.</li>
     <li><strong>The workbench reads it through an allowlist</strong>, because these APIs send no CORS headers: add a pattern for your URL to <code>READS</code> in <code>workbench/src/pages/api/wasm/web.ts</code>, as tight as the URL.</li>
   </ul>

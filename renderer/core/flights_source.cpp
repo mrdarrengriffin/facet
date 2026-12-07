@@ -21,7 +21,8 @@
 //              many "1" with two or more; list_head "closest first · within 50 km"
 //   empty      "1" with no aircraft: empty_title / empty_body: the quiet words ("Clear skies", "Nothing flying within
 //              50 km right now.") on an ok feed, the feed's words (Loading, Offline, Not found, Unavailable) otherwise;
-//              stale "1" = the last read failed but the aircraft before it still show (the header's "offline · last known")
+//              stale "1" = the last read failed but the aircraft before it still show (the header's chip); stale_text
+//              its words: "offline · last known", or "rate limited · last known" when the source answered 429
 //   title_now / title_radar / title_list / title_detail  the header per view (the spec binds title_$view)
 //   f_aircraft f_reg f_operator f_squawk f_squawk_tone f_heading f_vs f_src: the detail view's facts about the lead
 //   centre     Settings > Screens > Overhead, after the source's name in the Source row: "centred on Home" | "centred on
@@ -34,11 +35,17 @@
 // the integration's own sensor in HA's registry), lat, lon (home; "" = Home Assistant's zone.home, the default), range (10 | 25 | 50 | 100 in the distance unit), min_alt (feet: lower aircraft are left out; aircraft on
 // the ground always are).
 // Adapters (sources/sources.json "overhead", in order):
-//   adsb_lol  the public adsb.lol API (open ADS-B data, ODbL, no key), read by the panel itself every 10 s while the
-//             feed is shown (after a failure 20, 40, 80, 160 s, then every 5 min until one works): GET
+//   adsb_lol  the public adsb.lol API (open ADS-B data, ODbL, no key), read by the panel itself: GET
 //             https://api.adsb.lol/v2/point/<lat>/<lon>/<radius nm> (only the circle round home; ~520 B an aircraft);
 //             readsb's JSON ("ac": hex, flight, r, t, alt_baro, gs, track, baro_rate, squawk, emergency, category,
-//             dbFlags, lat, lon, dst, dir)
+//             dbFlags, lat, lon, dst, dir). Its limit: 500 requests a day per public IP without a key, shared by every
+//             panel in the house (then 429 with x-ratelimit-limit "500, 500;w=86400", x-ratelimit-remaining,
+//             x-ratelimit-reset = seconds). So the reads fit a budget (#240): every 60 s while the Overhead screen
+//             itself is open (it binds stale: ha::watched), every 10 min while only its Home card shows (~144 a day; 3
+//             panels showing Home all day ~430); after a failure twice as long each time, up to 30 min; in the quota's
+//             last 100 (x-ratelimit-remaining) what is left is spread to its reset as if 3 panels shared it; on a 429
+//             nothing until x-ratelimit-reset / Retry-After (1 h when neither is sent), the last aircraft kept with
+//             "rate limited · last known" (no aircraft yet: "Rate limited", "Back in about 3 h (daily limit).")
 //   fr24      Home Assistant's FlightRadar24 integration (HACS): its "Current in area" sensor's attribute flights (a
 //             list of {id, callsign, flight_number, aircraft_code, aircraft_model, aircraft_registration, airline,
 //             airport_origin_city, airport_destination_city, latitude, longitude, altitude, ground_speed,
@@ -65,7 +72,10 @@
 namespace fw::dev::flights_source {
 namespace {
 constexpr double LOOK_UP = 30, PI = 3.14159265358979, KM_PER_NM = 1.852, EARTH_KM = 6371.0;
-constexpr uint32_t POLL_MS = 10000;  // the public API: one read per 10 s while shown
+constexpr uint32_t TICK_MS = 10000;  // a round every 10 s while shown (a web read only when its interval is over)
+// adsb.lol's budget (500 a day per IP, see "adsb_lol" above): the interval with the screen open / only the Home card
+constexpr uint32_t SCREEN_MS = 60000, CARD_MS = 10 * 60000, FAIL_MAX_MS = 30 * 60000, HOLD_DEFAULT_S = 3600, DAY_S = 86400;
+constexpr long PACE_BELOW = 100, SHARE = 3;  // the quota's last 100: spread to the reset as if 3 panels shared it
 constexpr int TRAIL = 6;             // trail points kept per aircraft
 constexpr size_t MAX_PLANES = 40;    // the radar draws the closest 40 (+ the lead): the frame time stays in budget
 
@@ -368,7 +378,7 @@ std::vector<feed::Field> flight_fields() {
   std::vector<feed::Field> v;
   for (const char *n : {"unit", "range", "planes", "empty", "card_text", "title_now", "title_radar", "title_list"}) v.push_back({n, true, ""});
   for (const char *n : {"look", "status", "route", "who", "also", "all", "many", "list_head", "empty_title", "empty_body", "stale", "title_detail",
-                        "f_src", "card_sub", "more", "found", "centre"})
+                        "f_src", "card_sub", "more", "found", "centre", "stale_text"})
     v.push_back({n, false, ""});
   for (const char *n : {"alt", "speed", "away", "f_aircraft", "f_reg", "f_operator", "f_squawk", "f_heading", "f_vs"}) v.push_back({n, false, "--"});
   v.push_back({"look_tone", false, "text-dim"}), v.push_back({"status_tone", false, "idle"}), v.push_back({"alt_label", false, "altitude"});
@@ -378,7 +388,7 @@ std::vector<feed::Field> flight_fields() {
 
 class Flights : public feed::Feed {
  public:
-  Flights() : Feed("panel.flights", POLL_MS, "adsb_lol", flight_fields()) {}
+  Flights() : Feed("panel.flights", TICK_MS, "adsb_lol", flight_fields()) {}
   void again() { put_all(last, stale_); }  // a selection or a units change: the same aircraft again
   bool sampling() const { return sampling_; }
 
@@ -410,6 +420,7 @@ class Flights : public feed::Feed {
         const std::string *fn = ha::get(ent, "friendly_name");
         f += " \xC2\xB7 " + (fn && !fn->empty() ? *fn : ent);
       }
+      if (src == "adsb_lol" && held()) f += " \xC2\xB7 adsb.lol's daily limit is reached, back in " + back_in();
       put("found", f);
       put("centre", !home ? "no home location" : own ? "centred on the place set here" : "centred on Home");  // the Source row's value (#155)
     }
@@ -433,9 +444,7 @@ class Flights : public feed::Feed {
     src_name = "adsb.lol";
     if (!home) { put_word(feed::ERROR); return; }
     const uint32_t now = lv_tick_get();
-    // every 10 s while shown; after a failure 20, 40, 80, 160 s, then every 5 min until a read works
-    const uint32_t every = std::min<uint32_t>(POLL_MS << std::min(fails_, 5), 300000);
-    if (!reading_ && (!fetched_ || lv_tick_elaps(fetched_) >= every - 500)) {
+    if (!reading_ && !held() && (!fetched_ || lv_tick_elaps(fetched_) >= every() - 500)) {
       char url[128];
       const double km = units::from_km(1, du()) ? range_ / units::from_km(1, du()) : range_;  // the range in km
       snprintf(url, sizeof url, "https://api.adsb.lol/v2/point/%.3f/%.3f/%d", hlat_, hlon_, (int) std::min(250.0, std::ceil(km / KM_PER_NM)));
@@ -443,13 +452,25 @@ class Flights : public feed::Feed {
       fetched_ = now ? now : 1;
       fw::net::get(url, [this](bool ok, const std::string &body, const std::string &why) {
         reading_ = false;
+        const fw::net::Head &h = fw::net::head();
+        head_at_ = lv_tick_get() | 1, left_ = h.remaining;
+        reset_ms_ = h.reset_s >= 0 ? (uint32_t) std::min<long>(h.reset_s, DAY_S) * 1000 : 0;
+        limited_ = h.status == 429 || why.find(" 429") != std::string::npos;  // a host without the status: its words
+        hold_ms_ = limited_ ? (uint32_t) std::max<long>(60, h.reset_s > 0 ? std::min<long>(h.reset_s, DAY_S) : HOLD_DEFAULT_S) * 1000 : 0;
         std::vector<Flight> fl;
         if (ok && read_readsb(body, hlat_, hlon_, fl)) got_ = std::move(fl), err_.clear(), have_ = true, fails_ = 0;
-        else err_ = why.empty() ? std::string("unreadable answer") : why, fails_++;
+        else err_ = why.empty() ? std::string("unreadable answer") : why, fails_ += limited_ ? 0 : 1;
         run();
       });
     }
-    if (!have_) { put_word(err_.empty() ? feed::LOADING : feed::ERROR); return; }
+    if (!have_) {
+      put_word(err_.empty() && !held() ? feed::LOADING : feed::ERROR);
+      if (limited_ && (held() || !err_.empty())) {  // rate limited before any aircraft: say so, and when it is back
+        put("empty_title", "Rate limited"), put("card_text", "Rate limited");
+        put("empty_body", "Back in " + back_in() + " (daily limit).");
+      }
+      return;
+    }
     take(got_, !err_.empty());
   }
   void sample() override {
@@ -466,8 +487,10 @@ class Flights : public feed::Feed {
   }
 
  private:
-  bool sampling_ = false, reading_ = false, have_ = false, stale_ = false;
-  int fails_ = 0;  // reads failed in a row (the backoff)
+  bool sampling_ = false, reading_ = false, have_ = false, stale_ = false, limited_ = false;
+  int fails_ = 0;  // reads failed in a row (the backoff; a 429 is not one: it waits for the reset instead)
+  long left_ = -1;                                            // x-ratelimit-remaining of the last answer (-1 = not sent)
+  uint32_t head_at_ = 0, reset_ms_ = 0, hold_ms_ = 0;         // when it came, its reset, the 429's wait (0 = none)
   double range_ = 50, min_alt_ = 0, hlat_ = NAN, hlon_ = NAN;
   uint32_t fetched_ = 0;
   std::string err_;
@@ -491,6 +514,25 @@ class Flights : public feed::Feed {
       for (ArduinoJson::JsonVariantConst x : fw::src::of(d, "overhead"))
         if (src == (x["adapter"] | "")) found_ent_ = fw::src::found(x["finds"]);
     return found_ent_;
+  }
+  // adsb.lol's budget ("adsb_lol" above): a 429's wait not over yet
+  bool held() const { return hold_ms_ && lv_tick_elaps(head_at_) < hold_ms_; }
+  std::string back_in() const {  // "about 3 h" / "about 20 min": the 429's wait left
+    const uint32_t ms = hold_ms_ - std::min(hold_ms_, lv_tick_elaps(head_at_)), min = std::max<uint32_t>(1, (ms + 59999) / 60000);
+    char b[24];
+    if (min >= 90) snprintf(b, sizeof b, "about %u h", (unsigned) ((min + 30) / 60));
+    else snprintf(b, sizeof b, "about %u min", (unsigned) min);
+    return b;
+  }
+  // the next read's interval: the screen open or only the Home card, longer after failures, paced in the quota's last 100
+  uint32_t every() const {
+    const uint32_t base = ha::watched("panel.flights", "stale") ? SCREEN_MS : CARD_MS;
+    uint32_t e = fails_ ? std::min<uint32_t>(base << std::min(fails_, 5), std::max(base, FAIL_MAX_MS)) : base;
+    if (left_ >= 0 && left_ < PACE_BELOW && reset_ms_) {
+      const uint32_t rest = reset_ms_ - std::min(reset_ms_, lv_tick_elaps(head_at_));
+      e = std::max<uint32_t>(e, rest / (uint32_t) std::max<long>(1, left_ / SHARE));
+    }
+    return e;
   }
   static double clamp_range(const char *s) {
     const double r = strtod(s, nullptr);
@@ -578,12 +620,13 @@ class Flights : public feed::Feed {
     state(s);
     put_common();
     put("planes", "[]"), put("empty", "1"), put("empty_title", feed::words(s)), put("card_text", feed::words(s));
-    put("stale", "");
+    put("stale", ""), put("stale_text", "");
   }
   void put_all(const std::vector<Flight> &fl, bool stale) {
     stale_ = stale;
     state(feed::OK);
     put_common();
+    put("stale_text", !stale ? "" : limited_ ? "rate limited \xC2\xB7 last known" : "offline \xC2\xB7 last known");
     if (fl.empty()) {
       put("planes", "[]"), put("empty", "1"), put("empty_title", "Clear skies");
       put("empty_body", "Nothing flying within " + edge_text() + " right now."), put("stale", stale ? "1" : "");

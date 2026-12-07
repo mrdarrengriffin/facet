@@ -19,7 +19,7 @@
 //   fw_events() -> JSON               events + sound requests since the last call (fw::emit / fw::sound): [{stage,kind,name,detail}] or ""
 //   fw_ha_wants() -> JSON [[e, a]...]  HA pairs the built screens bind (core/ha.h); fw_ha_put(e, a, v) = a value from the host
 //   fw_ha_asks() -> JSON [{id, service, data}]  HA actions an adapter wants the reply of (drained); fw_ha_answer(id, ok, json)
-//   fw_net_gets() -> JSON [{id, url}...]  the feeds' web reads (core/net.h), drained; fw_net_chunk(id, p, n) / fw_net_got(id, ok, why)
+//   fw_net_gets() -> JSON [{id, url}...]  the feeds' web reads (core/net.h), drained; fw_net_chunk(id, p, n) / fw_net_status(id, code) / fw_net_header(id, k, v) / fw_net_got(id, ok, why)
 //   fw_img_wants() -> JSON [url...]  image URLs to fetch (core/images.h); fw_img_put(url, w, h, rgba) / fw_img_fail(url, why); fw_img_stats() -> JSON
 //   fw_audit(id) -> JSON              every object of the stage for the audit rule (tests/rules/audit.mjs, core/audit.h, README "Audit")
 //   fw_unclip(id)                     let every object draw outside its box (audit: what differs was clipped)
@@ -259,6 +259,8 @@ EMSCRIPTEN_KEEPALIVE const char *fw_net_gets() {
   return out.c_str();
 }
 EMSCRIPTEN_KEEPALIVE void fw_net_chunk(int id, const char *p, int n) { if (p && n > 0) fw::net::chunk((uint32_t) id, p, (size_t) n); }
+EMSCRIPTEN_KEEPALIVE void fw_net_status(int id, int code) { fw::net::status((uint32_t) id, code); }
+EMSCRIPTEN_KEEPALIVE void fw_net_header(int id, const char *k, const char *v) { if (k && v) fw::net::header((uint32_t) id, k, v); }
 EMSCRIPTEN_KEEPALIVE void fw_net_got(int id, int ok, const char *why) { fw::net::finish((uint32_t) id, ok != 0, why ? why : ""); }
 EMSCRIPTEN_KEEPALIVE const char *fw_ha_link() {
   namespace hl = fw::dev::ha_link;
