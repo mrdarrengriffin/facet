@@ -10,7 +10,7 @@ substitutions:
   engineering_sample: "false"
   build_root: !env_var ESPHOME_BUILD_ROOT build
   build_suffix: "-public-waveshare-v3"
-  facet_version: 0.6.0             # the release tag sets it
+  facet_version: 0.6.1             # the release tag sets it
   update_manifest: https://mrdarrengriffin.github.io/facet/firmware/${board.id}/v3/ota.json   # its own manifests: a v1.x image never reaches a v3.x chip
   lvgl_buffer: 25%
 
