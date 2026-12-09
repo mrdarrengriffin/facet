@@ -40,10 +40,35 @@ void on_put(const std::string &e, const std::string &a, const std::string &v) { 
       if (down) f->down_.insert(e); else f->down_.erase(e);
       came = was && !down;
     }
-    f->back_ = came;
-    f->run();
-    f->back_ = false;
+    if (came) f->back_next_ = true;
+    f->burst();
   }
+}
+
+// A burst of changes (a power sensor every second, every entity at once after a reconnect) is one round a second
+// (#140): the first change after a quiet second runs at once, the rest wait for one round at the end of that second.
+void Feed::burst() {
+  if (pend_) return;  // a round is already due: it reads the store as it is then
+  const uint32_t since = put_at_ ? lv_tick_elaps(put_at_) : COALESCE_MS;
+  if (since >= COALESCE_MS) { put_round(); return; }
+  if (!pend_tick_)
+    pend_tick_ = lv_timer_create([](lv_timer_t *t) {
+      auto *f = (Feed *) lv_timer_get_user_data(t);
+      lv_timer_pause(t);
+      f->pend_ = false;
+      if (ha::watched(f->entity_)) f->put_round(); else ha::stale_local(f->entity_);
+    }, COALESCE_MS, this);
+  lv_timer_set_period((lv_timer_t *) pend_tick_, COALESCE_MS - since);
+  lv_timer_reset((lv_timer_t *) pend_tick_);
+  lv_timer_resume((lv_timer_t *) pend_tick_);
+  pend_ = true;
+}
+void Feed::put_round() {
+  put_at_ = lv_tick_get() | 1;  // never 0 (0 = no round yet)
+  ++put_rounds_;
+  back_ = back_next_, back_next_ = false;
+  run();
+  back_ = false;
 }
 
 Feed::Feed(const char *entity, uint32_t every_ms, const char *source, std::vector<Field> fields)

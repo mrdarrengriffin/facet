@@ -176,7 +176,7 @@ const models: { screen: string; feed: string; model: string; fields: [string, st
   </p>
   <ul>
     <li><code>source()</code> and <code>cfg()</code>: the picked source and the feed's settings this round.</li>
-    <li><code>reads(&#123;&#123;entity, attribute&#125;, ...&#125;)</code>: what it reads live from Home Assistant. A change runs a round, and so does Home Assistant coming back.</li>
+    <li><code>reads(&#123;&#123;entity, attribute&#125;, ...&#125;)</code>: what it reads live from Home Assistant. A change runs a round, and so does Home Assistant coming back; a burst of changes runs at most one round a second.</li>
     <li><code>feed::of(ha::get(entity))</code>: the entity's state as one of ok, loading, error (Home Assistant not reached), missing (no such entity) or unavailable.</li>
     <li><code>state(...)</code> and <code>put(field, value)</code>: the feed's state and fields. A state that is not ok shows the same words on every screen: Loading, Offline, Nothing yet, Not found, Unavailable (<code>feed::words</code>).</li>
     <li>For answers it waits for (a Home Assistant action, a web read): call <code>run()</code> when the answer arrives.</li>

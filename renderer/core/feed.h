@@ -5,7 +5,9 @@
 //   rounds     run(): the feed's settings (the spec's "feeds", ha::feed_config) read and compared with the last round,
 //              then the one hook fill(). A round runs when a bind first reads the feed, every `every_ms` while something
 //              reads it (ha::watched), when the settings change, and when an entity it reads changes (reads()), which
-//              is also how it refreshes when Home Assistant comes back (back(): one of them was unavailable, now is not)
+//              is also how it refreshes when Home Assistant comes back (back(): one of them was unavailable, now is not);
+//              changes of what it reads run at most one round a second (COALESCE_MS: the first at once, a burst's
+//              rest as one round at the end of that second)
 //   state      "" = ok | loading | error | empty | missing | unavailable, put with state(); the words a screen shows
 //              for a state that is not ok are words() (one place: the same "Loading" / "Offline" / "Nothing yet" /
 //              "Not found" / "Unavailable" on every screen). error = the source cannot be reached or is not set up
@@ -51,6 +53,8 @@ class Feed {
   const char *default_source() const { return default_source_; }
   void sample_round();  // sample() once (the lab: the sample words without a screen); the next run() puts the real data
   std::string json();   // {entity, every_ms, source, fields: [{name, required, none}], samples: [...]} (lab "feeds", schema)
+  uint32_t put_rounds() const { return put_rounds_; }  // rounds run for changes of what it reads (a test counts a burst's)
+  static constexpr uint32_t COALESCE_MS = 1000;  // rounds from changes of what it reads: at most one per this
 
  protected:
   virtual void fill() = 0;    // put the fields for the settings now (called by run())
@@ -74,8 +78,11 @@ class Feed {
   std::string cfg_seen_ = "\x01";  // never a config: the first round is a change
   std::vector<std::pair<std::string, std::string>> reads_;
   std::set<std::string> put_now_, samples_, down_;  // down_: the entities it reads that are unavailable now
-  bool changed_ = false, back_ = false, in_round_ = false, in_sample_ = false;
-  void *tick_ = nullptr;
+  bool changed_ = false, back_ = false, back_next_ = false, in_round_ = false, in_sample_ = false, pend_ = false;
+  void *tick_ = nullptr, *pend_tick_ = nullptr;  // the poll timer; the burst's one round (burst())
+  uint32_t put_at_ = 0, put_rounds_ = 0;           // the last round from a change (lv tick, 0 = none); how many
+  void burst();      // a change of what it reads: a round now, or one at the end of this second
+  void put_round();
 };
 
 const std::vector<Feed *> &all();  // every feed (the leak rule, the schema)

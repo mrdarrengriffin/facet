@@ -46,6 +46,7 @@
 #include "sheet.h"
 #include "toasts.h"
 #include "ha.h"
+#include "feed.h"
 #include "keys.h"
 #include "spec.h"
 #include "core/lv_obj_private.h"  // the style list (the bounds proof names the token styles)
@@ -336,6 +337,9 @@ extern "C" EMSCRIPTEN_KEEPALIVE const char *fw_test(const char *cmd, const char 
     const size_t bar = a.find('|');
     const std::string *v = fw::ha::get(a.substr(0, bar), bar == std::string::npos ? "" : a.substr(bar + 1));
     if (v) d.set(*v);
+  }
+  else if (c == "feed_rounds") {  // "<feed entity>": the rounds it ran for changes of what it reads (core/feed.h burst, #140)
+    for (fw::feed::Feed *f : fw::feed::all()) if (a == f->entity()) d.set(f->put_rounds());
   }
   else if (c == "timer") timer_cmd(a, d);
   else if (c == "keys") keys_cmd(a, d);

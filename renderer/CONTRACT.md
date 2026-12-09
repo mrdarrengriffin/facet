@@ -399,7 +399,7 @@ one integration's fields only works in the homes that have it. *Check:* TODO (li
 
 **C51a. Every feed is built on the Feed base (`core/feed.h`).** The base owns the poll timer and its cadence (only
 while something reads the feed), the feed's settings and their changes, the entities it reads live (a change, and Home
-Assistant coming back, runs a round), and its state; the adapter writes only `fill()` (and `sample()`). A feed's
+Assistant coming back, runs a round; a burst of changes runs at most one a second), and its state; the adapter writes only `fill()` (and `sample()`). A feed's
 **state** is its entity's state: `ok`, `loading` (nothing yet), `error` (the source cannot be reached or is not set
 up: Home Assistant itself), `empty` (reached, nothing to show), `missing` (an entity the feed reads is not in Home
 Assistant) or `unavailable` (the entity is there, with no state now: unavailable or unknown). A screen shows a state

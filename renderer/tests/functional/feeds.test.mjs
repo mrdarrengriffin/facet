@@ -39,5 +39,25 @@ export default {
       const again = asks(t);
       t.eq(again.map((a) => a.data.type).sort(), ['daily', 'hourly'], 'the forecast asked again on the way back (the first asks died with the link)');
     } },
+    { name: 'a burst of changes of what a feed reads: at most one round a second (the first at once, the rest at the end of it)', async run(t) {
+      const CAL = 'calendar.test_bins';
+      t.ha.s[CAL] = { '': 'off', friendly_name: 'Bins', message: 'Green Bin', start_time: '2030-01-07 00:00:00', _platform: 'waste_collection_schedule' };
+      t.ha.answers = true;
+      await t.device({ v: 2, rev: 9, start: 'h', pages: [
+        { id: 'h', kind: 'home', name: 'Test', cards: [{ t: 'page', page: 'bins', size: 'm' }] }, { id: 'bins', kind: 'bins', params: {} }] });
+      t.b.spec('act', { do: 'ha.connect', url: 'http://ha.test:8123', token: 'abcdefgh1234' }); t.b.tick(8); t.b.settle(600);
+      t.show('bins'); t.b.settle(400);
+      for (let i = 0; i < 2; i++) { t.wait(61000); t.b.tick(8); t.ha.push(); t.b.settle(400); }
+      const rounds = () => t.b.test('feed_rounds', 'panel.bins');
+      t.ok(t.ha.wants().some(([e]) => e === CAL), 'the feed reads the calendar live');
+      const before = rounds();
+      t.ha.s[CAL].message = 'Bin 0'; t.ha.push(CAL); t.b.tick(2);
+      t.eq(rounds() - before, 1, 'the first change after a quiet second: a round at once');
+      for (let i = 1; i <= 50; i++) { t.ha.s[CAL].message = `Bin ${i}`; t.ha.push(CAL); t.wait(40); }  // 50 changes in 2 s
+      t.wait(1100);
+      const n = rounds() - before;
+      t.ok(n >= 2 && n <= 4, `51 changes over 2 s: ${n} rounds (the first, one a second, the last's), not 51 (one each before #140)`);
+      t.has(t.texts(), /^bin 50$/i, 'the last change shows (the burst\'s last round reads the store as it is then)');
+    } },
   ],
 };
