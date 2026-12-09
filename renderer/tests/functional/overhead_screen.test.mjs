@@ -230,8 +230,8 @@ export default {
     { name: 'feed states: loading, not found, unavailable, no home, all in the feed words', async run(t) {
       home(t); t.ha.absent.add(S); await open(t);
       t.has(t.texts(), 'Loading', 'no answer yet');
-      t.ha.absent.delete(S); t.ha.set(S, ''); t.wait(300); t.has(t.texts(), 'Not found', 'no such sensor');
-      t.ha.set(S, 'unavailable'); t.wait(300); t.has(t.texts(), 'Unavailable', 'there, no state');
+      t.ha.absent.delete(S); t.ha.set(S, ''); t.wait(1100); t.has(t.texts(), 'Not found', 'no such sensor');
+      t.ha.set(S, 'unavailable'); t.wait(1100); t.has(t.texts(), 'Unavailable', 'there, no state');
       sky(t, [A]); t.ha.s['zone.home'] = { '': 'zoning', latitude: '', longitude: '' }; await open(t);
       t.has(t.texts(), 'Offline', 'nowhere to centre the radar: not set up');
       await open(t, { lat: '52.0', lon: '0.0' }); t.eq(routeOf(t), 'Amsterdam → Edinburgh', 'the settings\' place works without HA\'s home');

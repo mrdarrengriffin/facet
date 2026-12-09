@@ -46,11 +46,13 @@ void on_put(const std::string &e, const std::string &a, const std::string &v) { 
 }
 
 // A burst of changes (a power sensor every second, every entity at once after a reconnect) is one round a second
-// (#140): the first change after a quiet second runs at once, the rest wait for one round at the end of that second.
+// (#140): the first change after a quiet second runs on the next timer pass (with whatever else came in the same
+// event), the rest wait for one round at the end of that second.
 void Feed::burst() {
   if (pend_) return;  // a round is already due: it reads the store as it is then
   const uint32_t since = put_at_ ? lv_tick_elaps(put_at_) : COALESCE_MS;
-  if (since >= COALESCE_MS) { put_round(); return; }
+  // after a quiet second: on the next timer pass, so the values one Home Assistant event puts together land in one round
+  const uint32_t wait = since >= COALESCE_MS ? 1 : COALESCE_MS - since;
   if (!pend_tick_)
     pend_tick_ = lv_timer_create([](lv_timer_t *t) {
       auto *f = (Feed *) lv_timer_get_user_data(t);
@@ -58,7 +60,7 @@ void Feed::burst() {
       f->pend_ = false;
       if (ha::watched(f->entity_)) f->put_round(); else ha::stale_local(f->entity_);
     }, COALESCE_MS, this);
-  lv_timer_set_period((lv_timer_t *) pend_tick_, COALESCE_MS - since);
+  lv_timer_set_period((lv_timer_t *) pend_tick_, wait);
   lv_timer_reset((lv_timer_t *) pend_tick_);
   lv_timer_resume((lv_timer_t *) pend_tick_);
   pend_ = true;
