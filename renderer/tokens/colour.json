@@ -563,6 +563,12 @@
         "use": "Lightning radar: opacity of a strike over 15 minutes old (steel; docs 0.45)"
       }
     },
+    "ha": {
+      "unconfirmed": {
+        "value": 0.5,
+        "use": "opacity of a part showing a value Home Assistant has not sent again 10 s after it reconnected (ha::UNCONFIRMED_MS): a number that may be stale is not shown as live"
+      }
+    },
     "chip": {
       "tint": {
         "value": 0.14,

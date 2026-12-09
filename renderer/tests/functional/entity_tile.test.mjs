@@ -186,5 +186,22 @@ export default {
       t.ha.disconnect(); t.ha.reconnect(); t.wait(600);
       t.eq(Object.keys(HOME_LIGHTS).map((l) => (status(t, l) || []).join()), before, 'state lines after reconnect');
     } },
+    { name: 'Home: after a reconnect, a value Home Assistant does not send again turns dim after 10 s; one it re-sends stays normal (#138)', async run(t) {
+      const A = 'sensor.test_resent', B = 'sensor.test_not_resent';
+      t.ha.s[A] = { '': '412', friendly_name: 'Power', unit_of_measurement: 'W' };
+      t.ha.s[B] = { '': '37', friendly_name: 'Garage', unit_of_measurement: 'W' };
+      await t.device({ v: 2, rev: 9, start: 'p', pages: [{ id: 'p', kind: 'home', name: 'Home', cards: [A, B].map((e) => ({ t: 'sensor', e, size: '1x1' })) }] });
+      t.b.m._fw_ha_connected(1); t.ha.push(); t.wait(600);
+      const opa = (label, re) => { const p = tile(t, label); return p ? Math.min(...t.objs().filter((o) => o.text && re.test(String(o.text)) && inBox(o, p)).map((o) => o.opa)) : -1; };
+      t.eq([opa('Power', /^412 W$/), opa('Garage', /^37 W$/)], [255, 255], 'connected: both normal');
+      t.b.m._fw_ha_connected(0); t.wait(600);
+      t.b.m._fw_ha_connected(1); t.ha.push(A); t.wait(5000);
+      t.eq(opa('Garage', /^37 W$/), 255, '5 s after the reconnect: not dim yet');
+      t.wait(5500);
+      t.eq(opa('Power', /^412 W$/), 255, '10 s: the re-sent value stays normal');
+      t.ok(opa('Garage', /^37 W$/) < 255, `10 s: the value not sent again is dim (${opa('Garage', /^37 W$/)})`);
+      t.ha.push(B); t.wait(100);
+      t.eq(opa('Garage', /^37 W$/), 255, 'sent again (the same value): normal');
+    } },
   ],
 };

@@ -44,6 +44,7 @@
 #include <utility>
 #include <vector>
 #include "fw.h"
+#include "colour_values_gen.h"  // tokens::comp (ha_unconfirmed)
 namespace fw::dev::ha_link { const std::string &url(); }  // the panel's HA address (core/device.h; "" in the workbench)
 
 namespace fw {
@@ -67,6 +68,8 @@ struct Bound {
   std::string expect;
   bool expect_pct = false;  // expect = a 0-100 value of a 0-255 attribute (brightness)
   bool dirty = false;
+  bool dim = false;          // shown dimmed: it reads a value not confirmed since Home Assistant reconnected
+  lv_opa_t opa_before = LV_OPA_COVER;
 };
 struct State {
   std::map<Pair, std::string> store;
@@ -95,8 +98,11 @@ struct State {
   bool mirror = false;
   uint32_t connected_at = 0;
   std::map<std::string, uint32_t> wanted_at;  // entity -> when its state was first wanted
+  // after Home Assistant reconnects, every value it sent before is unconfirmed until it sends it again (it does on
+  // subscribe); a part reading one still unconfirmed UNCONFIRMED_MS after the reconnect shows dimmed (#138)
+  std::set<Pair> unconfirmed;
 };
-constexpr uint32_t MISSING_MS = 10000;
+constexpr uint32_t MISSING_MS = 10000, UNCONFIRMED_MS = 10000;
 inline State &S() {
   static State s;
   return s;
@@ -127,7 +133,12 @@ inline void want(const std::string &e, const std::string &a = "") {
 }
 inline void set_connected(bool on) {
   State &s = S();
-  if (on && !s.connected) s.connected_at = lv_tick_get();
+  if (on && !s.connected) {
+    s.connected_at = lv_tick_get();
+    s.unconfirmed.clear();
+    for (const auto &kv : s.store)  // Home Assistant's values only: not the panel's own (local) or pseudo entities
+      if (!local(kv.first.first) && kv.first.first.compare(0, 6, "facet.")) s.unconfirmed.insert(kv.first);
+  }
   s.connected = on, s.told = true;
 }
 inline bool offline() { return S().told && !S().connected; }
@@ -408,6 +419,14 @@ inline void refresh(Bound *b) {
   update_child(b->c, b->obj, p.as<Props>());
   if (lv_obj_get_style_margin_top(b->obj, LV_PART_MAIN) != mt) lv_obj_set_style_margin_top(b->obj, mt, 0);
   if (lv_obj_get_style_margin_bottom(b->obj, LV_PART_MAIN) != mb) lv_obj_set_style_margin_bottom(b->obj, mb, 0);
+  if (b->dim) lv_obj_set_style_opa(b->obj, (lv_opa_t) lroundf(255 * tokens::comp::ha_unconfirmed), 0);  // an update that restyled its root
+}
+// dimmed while it reads a value Home Assistant has not confirmed since it reconnected (State::unconfirmed)
+inline void set_dim(Bound *b, bool on) {
+  if (b->dim == on) return;
+  if (on) b->opa_before = lv_obj_get_style_opa(b->obj, LV_PART_MAIN);
+  b->dim = on;
+  lv_obj_set_style_opa(b->obj, on ? (lv_opa_t) lroundf(255 * tokens::comp::ha_unconfirmed) : b->opa_before, 0);
 }
 inline void put(const std::string &e, const std::string &a, const std::string &v);
 inline void tick(lv_timer_t *) {
@@ -421,12 +440,15 @@ inline void tick(lv_timer_t *) {
       if (lv_tick_diff(now, since) >= MISSING_MS) put(p.first, "", "");
     }
   }
+  const bool unsure = S().connected && !S().unconfirmed.empty() && lv_tick_diff(now, S().connected_at) >= UNCONFIRMED_MS;
   // a refresh can delete other bound objects (an items Grid rebuilds its cells: their Bounds are freed), so each one in
   // the copy is checked to be still live before it is touched (the Timer chips crashed the panel)
   for (Bound *b : std::vector<Bound *>(S().bounds)) {
     if (std::find(S().bounds.begin(), S().bounds.end(), b) == S().bounds.end()) continue;
     if (b->hold_until && (int32_t) (now - b->hold_until) >= 0) { b->hold_until = 0; b->dirty = true; }
     if (b->dirty && !b->hold_until && !asleep(b->obj)) refresh(b);  // a hidden (kept) page: the data only, its widgets wait
+    if (std::find(S().bounds.begin(), S().bounds.end(), b) == S().bounds.end()) continue;
+    set_dim(b, unsure && std::any_of(b->pairs.begin(), b->pairs.end(), [](const Pair &p) { return S().unconfirmed.count(p); }));
   }
 }
 // a kept page shown again: what changed while it was hidden reaches its widgets before its first frame
@@ -467,6 +489,7 @@ inline bool watched(const std::string &e, const std::string &a) {
 // the host's new value: kept; bound components that read it repaint on the next tick (from a shallow stack)
 inline void put(const std::string &e, const std::string &a, const std::string &v) {
   State &s = S();
+  s.unconfirmed.erase({e, a});  // Home Assistant sent it again: live (the same value too)
   auto it = s.store.find({e, a});
   if (it != s.store.end() && it->second == v) return;
   s.store[{e, a}] = v;

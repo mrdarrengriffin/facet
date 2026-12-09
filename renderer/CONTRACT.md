@@ -471,6 +471,9 @@ Assistant = **Not found** (the host's empty state; a panel puts it for a state H
 10 s of connecting, `ha::MISSING_MS`) and there but with no state now (unavailable, unknown) = **Unavailable**; never
 one in place of the other. A component that shows a state word takes `missing` beside `unavailable` (the same look)
 and both words from one place (`fw::st::gone_word`: `MISSING_TEXT`, `UNAVAILABLE_TEXT`, tokens/states.json).
+After Home Assistant reconnects, every value it sent before is unconfirmed until it sends it again (it does on
+subscribe); a part still reading an unconfirmed value 10 s after the reconnect (`ha::UNCONFIRMED_MS`) shows dimmed
+(colour.json `ha.unconfirmed`), so a stale number is never shown as live.
 *Why:* the untested state is the one the house shows at 3 am; "Unavailable" for an entity that was deleted or
 mistyped sends people to the wrong fix. *Check:* the component's tests; `missing_entities` (every screen and Home card
 that reads an entity, both states, both sizes); **TODO** lint: meta state options + header n/a list cover all ten.
