@@ -16,6 +16,8 @@
 #include <cstring>
 #include <map>
 #include <mutex>
+#include <pthread.h>
+#include <ctime>
 #include <new>
 #include <random>
 #include <set>
@@ -43,9 +45,55 @@ static bool roll(double p) {
   return std::uniform_real_distribution<double>(0, 1)(rng) < p;
 }
 bool sim_verbose = false;
+// Simulated time stands still while the host does not run this test (#236): a busy machine (the nightly runs many
+// checks at once) used to let simulated timeouts run on while the worker got no CPU, and a good picture timed out. A
+// stall thread sleeps 1 ms at a time; whatever a sleep overran by is host time the test did not get, taken out of the
+// clock (stolen_us). While the worker decodes (fw_busy.h DECODE), the host time its thread did not get the CPU is
+// taken out instead, so a decode costs the same simulated time on a busy host as on a quiet one. The clock never goes
+// back (last_us): it waits instead.
+extern "C" {
+volatile uint32_t facet_busy = 0;  // fw_busy.h: what the worker is doing (DECODE)
+}
+static std::atomic<clockid_t> worker_clock{0};  // the worker thread's CPU clock (one worker at a time)
+static std::atomic<bool> worker_known{false};
 static const auto T0 = std::chrono::steady_clock::now();
-static int64_t sim_us() { return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - T0).count() * SPEED; }
-static void sim_sleep_ms(int64_t ms) { std::this_thread::sleep_for(std::chrono::microseconds(ms * 1000 / SPEED)); }
+static std::atomic<int64_t> stolen_us{0}, last_us{0};
+static int64_t real_us() { return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - T0).count(); }
+static int64_t sim_us() {
+  const int64_t v = (real_us() - stolen_us) * SPEED;
+  int64_t l = last_us;
+  while (v > l && !last_us.compare_exchange_weak(l, v)) {}
+  return std::max(v, l);
+}
+static int64_t cpu_us(clockid_t c) { timespec ts{}; return clock_gettime(c, &ts) ? -1 : ts.tv_sec * 1000000ll + ts.tv_nsec / 1000; }
+static void start_stall_clock() {
+  std::thread([] {
+    bool was_dec = false;
+    int64_t c0 = 0, dec_lost = 0;  // taken out of this decode so far: at most 2 s, so a decode stuck on a lock still
+                                   // lets the clock run on to the deadlock watchdog
+    for (;;) {
+      const int64_t t0 = real_us();
+      const bool dec = worker_known && (__atomic_load_n(&facet_busy, __ATOMIC_RELAXED) & (1u << 3));  // fw::busy::DECODE
+      if (dec && !was_dec) c0 = cpu_us(worker_clock), dec_lost = 0;
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      const int64_t wall = real_us() - t0;
+      if (dec) {  // decoding: the wall time the worker's thread did not run comes out
+        const int64_t c1 = cpu_us(worker_clock), lost = wall - (c1 - c0);
+        if (c0 >= 0 && c1 >= 0 && lost > 0 && dec_lost < 2000000) stolen_us += lost, dec_lost += lost;
+        c0 = c1;
+      } else if (wall - 1000 > 2000) stolen_us += wall - 2000;  // the usual sleep jitter stays in; a stall comes out
+      was_dec = dec;
+    }
+  }).detach();
+}
+// until the simulated clock has moved ms on (a stall in between does not count)
+static void sim_sleep_ms(int64_t ms) {
+  for (const int64_t end = sim_us() + ms * 1000;;) {
+    const int64_t left = end - sim_us();
+    if (left <= 0) return;
+    std::this_thread::sleep_for(std::chrono::microseconds(std::max<int64_t>(1, left / SPEED)));
+  }
+}
 
 // ---------------------------------------------------------------- heap
 static std::atomic<long> allocs{0}, alloc_fails{0}, live{0}, live_max{0};
@@ -97,7 +145,12 @@ BaseType_t xTaskCreatePinnedToCore(TaskFunction_t f, const char *, uint32_t, voi
   SimTask *t = new SimTask;  // never freed: a deleted task may still be referenced by a racing notify (the bug class we test)
   *out = t;
   tasks_made++; tasks_live++;
-  std::thread([f, arg, t] { self_task = t; f(arg); }).detach();
+  std::thread([f, arg, t] {
+    self_task = t;
+    clockid_t c;
+    if (!pthread_getcpuclockid(pthread_self(), &c)) worker_clock = c, worker_known = true;  // the decode's CPU time (sim clock)
+    f(arg);
+  }).detach();
   return pdPASS;
 }
 uint32_t ulTaskNotifyTake(BaseType_t clear, TickType_t wait) {
@@ -357,6 +410,7 @@ int main(int argc, char **argv) {
   PNG = load(std::string(argv[1]) + "/rgba.png");
   JPG = load(std::string(argv[1]) + "/photo.jpg");
   lvgl_thread = std::this_thread::get_id();
+  start_stall_clock();
   std::thread([] {  // watchdog: the "LVGL task" must keep running (a deadlocked pump = the panel's task WDT reset)
     for (;;) {
       std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -373,6 +427,8 @@ int main(int argc, char **argv) {
     printf("100 mixed: %d ready, %d failed, %d loading in %lld sim ms; max downloads at once %d\n", t.ready, t.failed, t.loading, (long long) ms, open_max.load());
     CHECK(t.loading == 0, "%d still loading", t.loading);
     CHECK(t.good_ready == t.good, "good %d of %d ready", t.good_ready, t.good);
+    for (auto &kv : fw::img::views)  // which one, and why (#236: one good picture failed in a nightly)
+      if (GOOD.count(kind_of(kv.first)) && kv.second.st != 1) printf("  good not ready: %s: %s\n", kv.first.c_str(), kv.second.err.c_str());
     CHECK(open_max == 1, "one download at a time (max %d)", open_max.load());
     CHECK(t.too_many == 0, "100 fit the queue (%d too many)", t.too_many);
   }
@@ -508,7 +564,8 @@ int main(int argc, char **argv) {
   printf("%d checks, %d failed; downloads %d, max at once %d\n", checks, fails, opens.load(), open_max.load());
   // a decode near the pump's "worker stuck" window (2 timeouts + 2 s) makes queued pictures time out on the host's speed,
   // not the code's: say so, so a failure on a busy machine reads as that
-  printf("slowest decode %d simulated ms (%d host ms at SIM_SPEED %d)\n", slowest_dec_ms, slowest_dec_ms / SPEED, SPEED);
+  printf("slowest decode %d simulated ms (%d host ms at SIM_SPEED %d); host stalls taken out of the clock %lld ms\n", slowest_dec_ms,
+         slowest_dec_ms / SPEED, SPEED, (long long) (stolen_us / 1000));
   // exit 3 = inconclusive: decodes alone ate most of a timeout in simulated time, so the host was too busy for these
   // timings (run.sh runs it again, slower); a failure with fast decodes is a real one (exit 1)
   const bool busy = fails && slowest_dec_ms > fw::img::budget().timeout_ms / 2;
