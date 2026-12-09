@@ -10265,7 +10265,7 @@
      "default": "now"
     },
     "source": {
-     "about": "Where the aircraft come from: adsb.lol (open ADS-B data, no account or key: the panel reads it over the internet: every minute while this screen is open, every 10 minutes while only its Home card shows, to stay within adsb.lol's 500 requests a day per home), FlightRadar24 in Home Assistant, an ADS-B receiver in Home Assistant (dump1090, readsb, tar1090), or a made-up sky for previews. A flight with no route of its own gets its from and to by callsign from adsbdb.com (public, no key); FlightRadar24 brings its own.",
+     "about": "Where the aircraft come from: adsb.lol (open ADS-B data, no account or key: the panel reads it over the internet: every minute while this screen is open, every 10 minutes while only its Home card shows, to stay within the 500 requests a day per home that adsb.lol allows), FlightRadar24 in Home Assistant, an ADS-B receiver in Home Assistant (dump1090, readsb, tar1090), or a made-up sky for previews. A flight with no route of its own gets its from and to by callsign from adsbdb.com (public, no key); FlightRadar24 brings its own.",
      "type": "select",
      "options": [
       "adsb_lol",
