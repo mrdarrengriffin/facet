@@ -55,6 +55,7 @@ jobs:
         if: steps.v.outputs.channel == 'release'
         run: |
           for y in esphome/facet-*.yaml; do
+            [ "$y" = esphome/facet-virtual.yaml ] && continue   # the virtual panel: never a release image
             v=$(sed -n 's/^ *facet_version: *\([^ #]*\).*/\1/p' "$y")
             [ "$v" = "${{ steps.v.outputs.version }}" ] || { echo "::error::$y says facet_version $v"; exit 1; }
           done

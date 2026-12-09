@@ -17,7 +17,8 @@ if (V.includes('-')) { console.log(`beta ${V}: nothing to change (its YAMLs are 
 const edits = [];
 const edit = (rel, f) => { const p = join(ROOT, rel), s = readFileSync(p, 'utf8'), t = f(s); if (t === null) { console.error(`${rel}: not as expected`); process.exit(1); } if (t !== s) edits.push([p, t, rel]); };
 
-for (const y of readdirSync(join(ROOT, 'esphome')).filter((f) => /^facet-.*\.yaml$/.test(f)))
+// facet-virtual.yaml (the host-platform virtual panel) has no facet_version: it is never a release image.
+for (const y of readdirSync(join(ROOT, 'esphome')).filter((f) => /^facet-.*\.yaml$/.test(f) && f !== 'facet-virtual.yaml'))
   edit(`esphome/${y}`, (s) => (/^( *facet_version: *)\S+/m.test(s) ? s.replace(/^( *facet_version: *)\S+/m, (_, a) => a + V) : null));
 
 const mm = V.replace(/\.0$/, '');
