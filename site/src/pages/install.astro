@@ -162,7 +162,7 @@ const manifest = (id: string) => url(`/firmware/${id}/manifest.json`);
       <tr><td>Screen</td><td>Control</td><td>The screen showing now; choose one to open it.</td></tr>
       <tr><td>Idle now</td><td>Control</td><td>Sends the panel to its idle screen at once, dimmed, as after <strong>Idle after</strong>. A touch wakes it. For example, idle the panel when the room's lights go off.</td></tr>
       <tr><td>Idle</td><td>Sensor</td><td>On while the idle screen shows.</td></tr>
-      <tr><td>Backlight</td><td>Control</td><td>The screen's light.</td></tr>
+      <tr><td>Backlight</td><td>Settings</td><td>The screen's light. A configuration entity, so turning off every light in an area or floor leaves the screen on.</td></tr>
       <tr><td>Timers, Next timer ends, Timer finished, Last timer finished</td><td>Sensors, event</td><td>The panel's timers: how many run, when the next ends, and which finished (the event fires, the sensor has its name).</td></tr>
       <tr><td>Theme, Look, Accent, Text size, Rotate screen, Idle shows, Idle after, Idle brightness, Screen off after, UI sounds, Volume, Update channel, Allow API access</td><td>Settings</td><td>The same settings as on the panel; a change either side shows on both.</td></tr>
       <tr><td>Sound pack, Transition, Toast position, Distance unit, Speed unit</td><td>Settings, hidden</td><td>As above, disabled until enabled.</td></tr>

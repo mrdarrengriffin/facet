@@ -199,6 +199,9 @@ light:
   - platform: monochromatic
     id: backlight
     name: Backlight
+    # config, not a plain light: Home Assistant's area/floor/device light.turn_off skips it, so "all lights off"
+    # in the room leaves the screen lit
+    entity_category: config
     output: backlight_pwm
     restore_mode: ALWAYS_ON
     default_transition_length: 250ms
