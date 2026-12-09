@@ -1208,10 +1208,11 @@ void look(lv_display_t *d, const fw::Theme *t) {
   }
   make(d, t);
 }
+void relines();
 void restyle() {  // a theme was applied: every look whose generation is old repaints, one style change for all
   bool any = false;
   for (Look *L : looks) if (GEN_OLD(L)) { paint(L, L->t); any = true; }
-  if (any) lv_obj_report_style_change(nullptr);
+  if (any) lv_obj_report_style_change(nullptr), relines();
 }
 #ifndef ESP_PLATFORM
 void break_stale(bool on) { stale = on; }
@@ -1330,20 +1331,27 @@ lv_obj_t *text(lv_obj_t *p, const char *s, const char *type, const char *fg, con
   lv_label_set_text(o, fw::cased(type_id(type), s).c_str());
   return o;
 }
-std::map<lv_obj_t *, int> &line_counts() { static std::map<lv_obj_t *, int> m; return m; }
-void lines(lv_obj_t *l, const char *type, int n) {  // n line boxes of its type (the line box never changes with a theme, C45: only the font in it)
-  if (n < 1 || n > 4 || !text_over(l)) abort();
-  if (!line_counts().count(l)) lv_obj_add_event_cb(l, [](lv_event_t *e) { line_counts().erase((lv_obj_t *) lv_event_get_current_target(e)); }, LV_EVENT_DELETE, nullptr);
-  line_counts()[l] = n;
+struct LineBox { int n; std::string type; };
+std::map<lv_obj_t *, LineBox> &line_counts() { static std::map<lv_obj_t *, LineBox> m; return m; }
+// the line space and height from the font the theme draws the type in now: a live theme switch runs it again
+// (relines), so a switched text is laid out as a fresh build in that theme (#234: Blockcraft / Win98 kept Facet's)
+void fit_lines(lv_obj_t *l, const char *type, int n) {
   // lines step by the line box; the last line's font may reach past its box (a descender: Inter 28 at 480 is 34 tall
   // in a 32 box), so the box gets that room too, up to the grid: never room for another line
   const int box = box_of(type_id(type)), lh = lv_font_get_line_height(lv_obj_get_style_text_font(l, LV_PART_MAIN));
   lv_obj_set_style_text_line_space(l, box - lh, LV_PART_MAIN);
-  lv_obj_set_width(l, lv_pct(100));
   lv_obj_set_height(l, (n * box + std::max(0, lh - box) + 3) / 4 * 4);
+}
+void relines() { for (auto &kv : line_counts()) fit_lines(kv.first, kv.second.type.c_str(), kv.second.n); }
+void lines(lv_obj_t *l, const char *type, int n) {  // n line boxes of its type (the line box never changes with a theme, C45: only the font in it)
+  if (n < 1 || n > 4 || !text_over(l)) abort();
+  if (!line_counts().count(l)) lv_obj_add_event_cb(l, [](lv_event_t *e) { line_counts().erase((lv_obj_t *) lv_event_get_current_target(e)); }, LV_EVENT_DELETE, nullptr);
+  line_counts()[l] = {n, type};
+  fit_lines(l, type, n);
+  lv_obj_set_width(l, lv_pct(100));
   lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
 }
-int lines_of(lv_obj_t *l) { auto it = line_counts().find(l); return it == line_counts().end() ? 0 : it->second; }
+int lines_of(lv_obj_t *l) { auto it = line_counts().find(l); return it == line_counts().end() ? 0 : it->second.n; }
 int text_width(lv_obj_t *l, const char *s) {
   lv_point_t sz;
   lv_text_get_size(&sz, s, lv_obj_get_style_text_font(l, LV_PART_MAIN), lv_obj_get_style_text_letter_space(l, LV_PART_MAIN), 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
