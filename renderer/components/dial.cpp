@@ -17,8 +17,12 @@
 // free, so the ring and the button never share a point (the Fresh -/+ bug: tests/functional/light_screen.test.mjs).
 // A drag never jumps across the bottom gap. Opening sweeps 0 -> value silently (props "opening": false = no sweep).
 // On / off: the button; a drag while off turns it on; releasing at 0 (min 0) turns it off.
-// dimmable false (an on/off light, a switch): the ring shows full when on, empty when off, no knob, presses on it do
-// nothing; the value slot says On / Off; only the button acts.
+// dimmable false (an on/off light, a switch: the switch look, #173): no scale or ring, a round Power button in the
+// dial's place (half dial-scale across): off = a stroke:edge ring in line with the power icon text-dim, on = an accent
+// disc with the icon on-accent (the accent only when on); the On / Off word (display) under it and "Tap to switch"
+// (label, text-dim) under that. A tap on the button toggles it: the disc grows from its centre (on) or shrinks back
+// (off) over Motion value; the state follows the entity. Disabled / unavailable / missing: the ring and icon in
+// disabled-ink, the word Unavailable / Not found, no hint.
 // States: disabled (USER_1) = everything in the disabled roles, any press = "blocked" + error; unavailable = disabled
 // scale, no arc or knob, "Unavailable" in the value slot, no button; missing = the same with "Not found" (no such entity).
 // Redraw (the partial redraw rule): a move invalidates only the arc span between the old and the new angle plus the
@@ -42,6 +46,7 @@ struct Dial {
   int shown_idx = 0, shown_val = -1;
   lv_point_t press_pt = {0, 0};
   lv_obj_t *val = nullptr, *btn = nullptr, *cap = nullptr, *unit = nullptr;
+  lv_obj_t *pad = nullptr, *ico = nullptr;  // the switch look: the Power button's box (its tap) and its icon
 };
 
 Dial *of(lv_obj_t *o) { return (Dial *) lv_obj_get_user_data(o); }
@@ -58,9 +63,22 @@ int arc_out(int half) { return R_of(half) - (fx::size("layout:dial-scale") - fx:
 int knob_r(int half) { return arc_out(half) - fx::size("stroke:indicator") / 2; }
 float angle(const Dial *d, int32_t shown) { return START + RANGE * shown / (float) (d->n * FP); }
 
+// the switch look's Power button: a ring, and the accent disc grown to shown / (n x FP) of it
+void draw_switch(const fx::Pen &p, const Dial *d) {
+  if (!d->pad) return;
+  lv_area_t a, b;
+  lv_obj_get_coords(d->pad, &a), lv_obj_get_coords(p.obj, &b);
+  const int x = (a.x1 + a.x2) / 2 - (b.x1 + b.x2) / 2, y = (a.y1 + a.y2) / 2 - (b.y1 + b.y2) / 2, r = lv_area_get_width(&a) / 2;
+  const bool dim = off_look(d);
+  const int r_on = (int) std::lround((double) r * d->shown / (d->n * FP));
+  if (r_on < r) p.ring(x, y, r, fx::size("stroke:edge"), dim ? "fg:disabled-ink" : "fg:line");
+  if (!dim && r_on > 0) p.disc(x, y, r_on, "fg:accent");
+}
+
 void draw(const fx::Pen &p) {
   const Dial *d = of(p.obj);
   if (!d) return;
+  if (!d->dimmable) { draw_switch(p, d); return; }
   const bool dim = off_look(d);
   // the scale
   const int sub = (int) std::lround(d->major / d->minor);
@@ -93,6 +111,11 @@ void show(void *o, int32_t v) {
   auto *s = (lv_obj_t *) o;
   auto *d = of(s);
   v = LV_CLAMP(0, v, d->n * FP);
+  if (!d->dimmable) {  // the switch look: the Power button repaints
+    if (v != d->shown && d->pad) lv_obj_invalidate(d->pad);
+    d->shown = v;
+    return;
+  }
   if (v != d->shown) {  // only the span between the old and new end + the knob's reach repaints
     const int h = fx::half(s);
     fx::redraw_arc(s, knob_r(h), angle(d, d->shown), angle(d, v), fx::knob_reach(s, "layout:dial-knob", "stroke:knob"));  // the knob as the theme draws it (halo, snap, edges)
@@ -129,6 +152,10 @@ void set_on(lv_obj_t *s, bool on) {
     fw::update_child(fw::find("button"), d->btn, bp.as<fw::Props>());
   }
   if (!d->dimmable && d->val) fx::set_text(d->val, on ? "On" : "Off", "type:display");
+  if (d->pad) {  // the icon's ink: on-accent on the disc, text-dim on the ring
+    if (d->ico) lv_obj_delete(d->ico);
+    d->ico = fx::icon(d->pad, "power", "card", off_look(d) ? "fg:disabled-ink" : on ? "fg:on-accent" : "fg:text-dim");
+  }
 }
 
 // press point -> step index; in the bottom gap: the nearer end, or while dragging the end the value is at
@@ -182,6 +209,35 @@ void tap_button(lv_event_t *e) {
   sweep_quiet(s, d->shown, target_of(d));
 }
 
+// a tap on the switch look's Power button: on <-> off, the disc grows or shrinks (blocked: the root's press handles it)
+void tap_switch(lv_event_t *e) {
+  auto *s = (lv_obj_t *) lv_event_get_user_data(e);
+  auto *d = of(s);
+  if (lv_obj_has_state(s, fw::st::OFF)) return;
+  stop_sweep(s);
+  set_on(s, !d->on);
+  fw::emit(s, fw::st::SWITCH_EVENT, d->on ? "on" : "off");
+  fw::sound(s, d->on ? fw::st::ON_SOUND : fw::st::OFF_SOUND);
+  sweep_quiet(s, d->shown, target_of(d));
+}
+// the switch look (dimmable false): the Power button (a box half dial-scale across, its icon in the middle), the
+// word, the hint
+void switch_look(lv_obj_t *s, Dial *d) {
+  d->pad = fx::box(s, "centre");
+  for (const char *t : {"w:dial-power", "h:dial-power"}) fx::use(d->pad, t);
+  lv_obj_add_flag(d->pad, (lv_obj_flag_t) (LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_EVENT_BUBBLE));
+  lv_obj_add_event_cb(d->pad, tap_switch, LV_EVENT_CLICKED, s);
+  fx::name(d->pad, d->state >= 2 ? "Power" : "Power button");
+  if (d->state >= 2) {
+    fx::use(fx::text(s, d->state == 3 ? fw::st::MISSING_TEXT : fw::st::UNAVAILABLE_TEXT, "type:body", "fg:unavailable-note", "none"), "above:7");
+    return;
+  }
+  d->val = fx::text(s, "Off", "type:display", d->state ? "fg:disabled-ink" : "fg:text", "none");
+  fx::use(d->val, "above:7");
+  d->cap = fx::text(s, "Tap to switch", "type:label", d->state ? "fg:disabled-ink" : "fg:text-dim", "none");
+  fx::use(d->cap, "above:3");
+}
+
 // the button in a holder dial-toggle-w wide (the Button fills it: ON and OFF the same width)
 lv_obj_t *button(lv_obj_t *parent, lv_obj_t *s) {
   lv_obj_t *h = fx::box(parent, "free");
@@ -210,6 +266,18 @@ void fill(lv_obj_t *s, fw::Props p, bool opening) {
   d->last_on = d->idx ? d->idx : d->n;
   for (const char *t : {"box", "centre", "fit", "max-w:dial-scale"}) fx::use(s, t);
   const bool dim = d->state != 0;
+  if (!d->dimmable) {
+    switch_look(s, d);
+    set_on(s, d->on);
+    if (dim) fx::state(s, fw::st::OFF, true);
+    d->quiet = true;
+    d->shown = 0;
+    show(s, dim ? 0 : opening ? 0 : target_of(d));
+    if (!dim && opening) sweep_quiet(s, 0, target_of(d));
+    else d->quiet = false;
+    lv_obj_invalidate(s);
+    return;
+  }
 
   lv_obj_t *up = fx::box(s, "free"), *down = fx::box(s, "free");
   fx::use(up, "dial-wing-up");
@@ -308,7 +376,7 @@ FW_COMPONENT(dial, "Dial", "components", R"({
     {"name": "caption", "about": "The word under the value that says what it is, such as Brightness.", "type": "text", "default": "Brightness"},
     {"name": "unit", "about": "The unit shown after the value, such as % or °.", "type": "text", "default": "%"},
     {"name": "step", "about": "How much one step of the dial changes the value.", "type": "range", "min": 0.5, "max": 25, "step": 0.5, "default": 1},
-    {"name": "dimmable", "about": "Whether the value can be set. Off = an on/off light or a switch: the ring shows on or off, only the button in the middle works.", "type": "bool", "default": true},
+    {"name": "dimmable", "about": "Whether the value can be set. Off = an on/off light or a switch: a round power button in the dial's place, On or Off under it; a tap switches it.", "type": "bool", "default": true},
     {"name": "state", "debug": true, "about": "default can be turned; disabled cannot be changed; unavailable shows the device cannot be reached; missing shows there is no such device.", "type": "select", "options": ["default", "disabled", "unavailable", "missing"], "default": "default"}
   ],
   "opening": "Opening the screen sweeps the arc and number up from 0 (Motion value, 400 ms).",

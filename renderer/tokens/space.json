@@ -42,6 +42,7 @@
       "dial-tick": { "v": 12, "1x": 8, "use": "Dial scale: minor tick length, drawn inward from the scale edge (docs 10, onto the grid)" },
       "dial-tick-major": { "v": 20, "1x": 12, "use": "Dial scale: major (labelled) tick length (docs 18, onto the grid)" },
       "dial-toggle-w": { "v": 128, "1x": 88, "use": "Dial: width of the centre ON / OFF button (docs size dial-toggle-w 128; 1x 88 keeps it centred on the grid)" },
+      "dial-power": {"v": 280, "1x": 188, "use": "Dial, the switch look (an on / off light or a switch): the Power button's diameter, half the dial-scale"},
       "dot": { "v": 8, "1x": 4, "use": "Status dot diameter (docs size dot 8; docs 1x 6 is off the grid -> 4, = Card's dot)" },
       "chip-h": { "v": 32, "1x": 24, "use": "Status chip height (docs size chip-h 32; docs 1x 20 -> 24 so the 16 px caps-sm box centres on the grid)" },
       "badge-h": { "v": 32, "1x": 24, "use": "Count badge height = its minimum width (one digit = a circle; docs size badge-h 32, 1x = chip-h)" },

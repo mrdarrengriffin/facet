@@ -105,7 +105,7 @@ Now playing on a turning CD, record or cassette with the album art, with transpo
 <td width="50%" valign="top">
 <a href="https://mrdarrengriffin.github.io/facet/screens/light/"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/screen-light-dark.png"><img alt="Light screen" src=".github/assets/screen-light-light.png" width="200"></picture></a>
 <p><a href="https://mrdarrengriffin.github.io/facet/screens/light/"><b>Light</b></a><br>
-One light on a dial: drag the ring for brightness, tap to switch it.</p>
+One light on a dial: drag the ring for brightness, tap to switch it. An on/off light or a switch gets one big power button.</p>
 </td>
 <td width="50%" valign="top">
 <a href="https://mrdarrengriffin.github.io/facet/screens/clock/"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/screen-clock-dark.png"><img alt="Clock screen" src=".github/assets/screen-clock-light.png" width="200"></picture></a>

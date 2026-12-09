@@ -41,7 +41,7 @@
     {"name": "tv", "kind": "ui", "group": "media", "keyline": "landscape", "file": "tv.svg", "sizes": ["icon"], "use": "picker rows"},
     {"name": "stream", "kind": "ui", "group": "media", "keyline": "circle", "file": "stream.svg", "sizes": ["icon"], "use": "picker rows"},
     {"name": "auto", "kind": "ui", "group": "media", "keyline": "square", "file": "auto.svg", "sizes": ["icon"], "use": "picker rows"},
-    {"name": "power", "pixel": ["18", "5A", "99", "99", "81", "81", "42", "3C"], "kind": "ui", "group": "home", "keyline": "circle", "file": "power.svg", "sizes": ["icon"], "use": "component library (no screen uses it yet: shipped at icon size)"},
+    {"name": "power", "pixel": ["18", "5A", "99", "99", "81", "81", "42", "3C"], "kind": "ui", "group": "home", "keyline": "circle", "file": "power.svg", "sizes": ["icon", "card"], "use": "component library at icon size · the Dial's switch look: the Power button (card)"},
     {"name": "bulb", "kind": "ui", "group": "home", "keyline": "portrait", "file": "bulb.svg", "sizes": ["icon"], "use": "component library (no screen uses it yet: shipped at icon size)"},
     {"name": "timer", "kind": "ui", "group": "status", "keyline": "portrait", "file": "timer.svg", "sizes": ["glyph"], "use": ""},
     {"name": "washer", "kind": "ui", "group": "status", "keyline": "portrait", "file": "washer.svg", "sizes": ["glyph"], "use": ""},

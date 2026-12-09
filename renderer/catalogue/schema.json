@@ -304,6 +304,16 @@
    "use": "Dial: width of the centre ON / OFF button (docs size dial-toggle-w 128; 1x 88 keeps it centred on the grid)"
   },
   {
+   "name": "layout:dial-power",
+   "group": "layout",
+   "type": "size",
+   "px": {
+    "1.5x": 280,
+    "1x": 188
+   },
+   "use": "Dial, the switch look (an on / off light or a switch): the Power button's diameter, half the dial-scale"
+  },
+  {
    "name": "layout:dot",
    "group": "layout",
    "type": "size",
@@ -5400,7 +5410,7 @@
     {
      "name": "dimmable",
      "type": "bool",
-     "about": "Whether the value can be set. Off = an on/off light or a switch: the ring shows on or off, only the button in the middle works.",
+     "about": "Whether the value can be set. Off = an on/off light or a switch: a round power button in the dial's place, On or Off under it; a tap switches it.",
      "default": true
     },
     {

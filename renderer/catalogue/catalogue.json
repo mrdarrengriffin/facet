@@ -1340,7 +1340,7 @@
      "name": "dimmable",
      "type": "bool",
      "bindable": true,
-     "about": "Whether the value can be set. Off = an on/off light or a switch: the ring shows on or off, only the button in the middle works."
+     "about": "Whether the value can be set. Off = an on/off light or a switch: a round power button in the dial's place, On or Off under it; a tap switches it."
     },
     {
      "name": "state",

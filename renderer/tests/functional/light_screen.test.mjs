@@ -16,6 +16,10 @@ async function open(t, ent = E, st = LAMP, extra = {}) {
   return t;
 }
 const dial = (t) => t.part('dial');
+// the switch look's Power button (dimmable false, #173): the clickable square half the dial wide, its centre
+const power = (t) => { const d = dial(t), w = Math.round(d.w / 2); const o = t.objs().find((x) => x.clk && x.w === w && x.h === w && x.x >= d.x && x.y >= d.y); return o && { at: [o.x + w / 2, o.y + w / 2], o }; };
+// RGB 0-255 of the frame at a point inside the Power button's disc, near its edge (the disc grows to it last)
+const discPx = (t) => { const p = power(t), f = frame565(t), x = Math.round(p.o.x + p.o.w * 0.06), y = Math.round(p.o.y + p.o.h / 2), q = f[y * t.b.S + x]; return [(q >> 11) << 3, ((q >> 5) & 63) << 2, (q & 31) << 3]; };
 const val = (t) => { const v = t.texts().filter((x) => /^-?\d+$/.test(x)); return v.length ? Number(v[0]) : null; };  // the scale numbers are drawn (Pen), so the one numeric text is the value
 // a point at fraction f of the 270 deg range, r px from the dial's centre
 const pt = (t, f, r) => { const b = dial(t), a = ((135 + 270 * f) * Math.PI) / 180; return [Math.round(b.x + b.w / 2 + r * Math.cos(a)), Math.round(b.y + b.h / 2 + r * Math.sin(a))]; };
@@ -84,13 +88,33 @@ export default {
       await open(t, ONOFF, { '': 'on', friendly_name: 'Hall', supported_color_modes: '["onoff"]' });
       t.has(t.texts(), 'On', 'On'); t.hasNot(t.texts(), '%', 'no unit');
       ringDrag(t, 0.2, 0.8, 600); t.eq(calls(t), [], 'drag sends nothing');
-      t.tap('ON'); t.wait(600); t.call({ service: 'light.turn_off', entity: ONOFF }, 'button off'); t.has(t.texts(), 'Off', 'Off');
+      t.ok(power(t), 'the Power button in the dial\'s place'); t.has(t.texts(), /^tap to switch$/i, 'the hint');
+      t.tap(power(t)); t.wait(600); t.call({ service: 'light.turn_off', entity: ONOFF }, 'button off'); t.has(t.texts(), 'Off', 'Off');
+    } },
+    { name: 'switch look (#173): a round Power button, the accent only when on, the word below; a tap animates the disc', async run(t) {
+      await open(t, ONOFF, { '': 'off', friendly_name: 'Hall', supported_color_modes: '["onoff"]' });
+      const p = power(t), d = dial(t);
+      t.ok(p, 'the Power button'); if (!p) return;
+      t.eq(Math.round(p.o.x + p.o.w / 2), Math.round(d.x + d.w / 2), 'centred in the dial\'s place');
+      t.hasNot(t.texts(), /^(0|100|brightness|power)$/i, 'no scale, value or caption');
+      const word = t.objs().find((o) => o.text === 'Off');
+      t.ok(word && word.y > p.o.y + p.o.h, 'Off under the button');
+      const bg = discPx(t);
+      t.ok(Math.max(...bg) < 60, `off: no accent in the button (${bg})`);
+      const [x, y] = power(t).at;
+      t.b.touch(x, y, 1); t.b.tick(4); t.b.touch(x, y, 0); t.b.tick(3);
+      const mid = discPx(t);  // the disc is growing from the centre: not at its edge yet
+      const evs = t.b.events(); t.ha.react(evs); t.wait(800); const on = discPx(t);
+      t.sounds(evs, ['toggle-on'], 'the on sound');
+      t.ok(on[0] > 150 && on[0] > on[2] + 60, `on: the accent fills it (${on})`);
+      t.ok(mid.join() !== on.join(), `the disc grows (mid ${mid}, end ${on})`);
+      t.has(t.texts(), 'On', 'On');
     } },
     { name: 'state switch.*: toggle only, switch.turn_off / switch.turn_on', async run(t) {
       await open(t, SW, { '': 'on', friendly_name: 'Plug' });
       t.has(t.texts(), 'On', 'On'); ringDrag(t, 0.2, 0.8, 400); t.eq(calls(t), [], 'no drag');
-      t.tap('ON'); t.wait(600); t.call({ service: 'switch.turn_off', entity: SW }, 'off');
-      t.tap('OFF'); t.wait(600); t.call({ service: 'switch.turn_on', entity: SW }, 'on');
+      t.tap(power(t)); t.wait(600); t.call({ service: 'switch.turn_off', entity: SW }, 'off');
+      t.tap(power(t)); t.wait(600); t.call({ service: 'switch.turn_on', entity: SW }, 'on');
       t.eq(calls(t).filter((c) => c.service.startsWith('light.')).length, 0, 'never a light service on a switch');
     } },
     { name: 'state missing entity: "Not found", no crash, nothing sent', async run(t) {
