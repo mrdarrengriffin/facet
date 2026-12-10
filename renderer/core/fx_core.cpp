@@ -1869,7 +1869,10 @@ void Pen::text(int x, int y, const char *s0, const char *type, const char *k) co
   if (lv_font_get_glyph_dsc(f, &g, '0', 0)) mid = (f->line_height - f->base_line) - (g.ofs_y + g.box_h / 2.0f);
   const int x0 = x - (int) lroundf(sz.x / 2.0f), y0 = y - (int) lroundf(mid);
   const PenPart pp = pen_part(obj, type_part[defs[ix(type)].i]);  // the text part of its type (ink, shadow)
-  const int sx = pp.b.has & S::K_SHADOW ? pp.b.shadow.dx.px[DN] : 0, sy = pp.b.has & S::K_SHADOW ? pp.b.shadow.dy.px[DN] : 0;
+  // text in on-accent sits on an accent fill (today's disc): a text part's shadow is for text on the theme's faces and
+  // smears it there, so none (CONTRACT.md "parts": text shadows)
+  const bool shadow = (pp.b.has & S::K_SHADOW) && !(k && !strcmp(k, "fg:on-accent"));
+  const int sx = shadow ? pp.b.shadow.dx.px[DN] : 0, sy = shadow ? pp.b.shadow.dy.px[DN] : 0;
   // a partial redraw that crosses only its shadow draws it too (else the shadow there is wiped)
   if (!sees(x0 + std::min(0, sx), y0 + std::min(0, sy), x0 + sz.x + std::max(0, sx) + bold_cell(*look_of(obj)->skin), y0 + f->line_height + std::max(0, sy))) return;
   lv_draw_label_dsc_t d;
@@ -1878,7 +1881,7 @@ void Pen::text(int x, int y, const char *s0, const char *type, const char *k) co
                          ? hex(pp.k->ink(pp.b.text, pp.lt, pp.set)) : ink(obj, k);
   d.letter_space = ls; d.text = s; d.text_local = 1;
   lv_area_t a = {cx + x0, cy + y0, cx + x0 + sz.x, cy + y0 + f->line_height};
-  if (pp.b.has & S::K_SHADOW) {
+  if (shadow) {
     lv_draw_label_dsc_t sd = d;
     sd.color = hex(pp.k->ink(pp.b.shadow.ink, pp.lt, pp.set));
     lv_area_t sa = a;

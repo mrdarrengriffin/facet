@@ -8,6 +8,7 @@
 //   thick    a thick line is k whole cells across at every step (fault: thick-segment ticks drawn as blobs)
 //   icon     the pixel icon is drawn in whole cells of the theme cell (fault: pixel icons not sized to the cell)
 //   palette  no rendered pixel of the probe outside the theme's palette and inks (no anti-aliasing, C29 palette proof)
+//   on-accent text on an accent fill (the calendar's today) draws no text shadow (it smeared the number)
 //   break    Facet (no snap) fails the grid proof: the proof can fail
 import { readFileSync, writeFileSync } from 'node:fs';
 let dumps = 0;
@@ -172,6 +173,23 @@ export default {
       lab(t, 'pen_clear');
       t.ok(n > 0, `Facet (anti-aliased) has ${n} px outside its palette: the proof can fail`);
       t.eq(out, [], 'palette only');
+    } },
+    { name: 'on-accent: the calendar\'s today number on its accent disc has no text shadow (Blockcraft), the number is drawn', mount: M, run(t) {
+      const meta = JSON.parse(t.b.m.UTF8ToString(t.b.m._fw_meta())).find((c) => c.id === 'calendar_month');
+      const props = (typeof meta.meta === 'string' ? JSON.parse(meta.meta) : meta.meta).variants[0].props;
+      use(t, 'blockcraft');
+      t.b.rebuild('calendar_month', props, 0); t.b.settle(800);
+      const f = frame565(t), W = t.b.W || t.b.S, H = f.length / W;
+      const acc = to565('#17DD62'), sh = to565('#08080A'), on = to565('#141417');
+      let smear = 0, ink = 0;  // shadow-ink / on-accent pixels with the accent disc next to them
+      for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+        const c = f[y * W + x];
+        if (c !== sh && c !== on) continue;
+        if ([f[y * W + x - 1], f[y * W + x + 1], f[(y - 1) * W + x], f[(y + 1) * W + x]].includes(acc)) c === sh ? smear++ : ink++;
+      }
+      use(t, 'facet');
+      t.eq(smear, 0, 'no shadow ink on the disc');
+      t.ok(ink > 20, `the number in on-accent on the disc (${ink} px)`);
     } },
   ],
 };

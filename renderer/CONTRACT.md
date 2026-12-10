@@ -894,7 +894,7 @@ tokens). A preset at Facet's value (the first of each list) adds nothing. Caps (
 | `text`, `weight` | box parts (their texts), text parts, icon | an ink; `bold` (synthetic) or `regular` |
 | `ink` | knob, ticks, arcs | the drawn colour |
 | `edges` | box parts, knob, caption, scrollbar thumb, arc | up to 8 layers `{side, w, inset, ink, style}`; the first plain layer at inset 0 is the border |
-| `shadow` | box parts, text, icon | `{dx, dy, ink}`, no blur |
+| `shadow` | box parts, text, icon | `{dx, dy, ink}`, no blur; none under text in `on-accent` (it sits on an accent fill: today's disc) |
 | `shape` | knob, ticks | as the presets |
 | `buttons` | header | decorative caption buttons, drawn only where the header's own content leaves room |
 | `flush` | header, card-head (base only) | `true`: the bar runs to its frame's edges; the frame's padding moves into the bar and the body (C45) |
