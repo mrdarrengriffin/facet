@@ -2,6 +2,7 @@
 // rasterised into the build by tools/gen_fonts.py) and fonts the PANEL downloads itself (core/font_store.h: fetched
 // once, checked, kept in flash, TinyTTF; the fallback draws until then). The network and the flash are the simulation
 // the panel's interfaces allow (core/font_store.cpp sim_*). Each test fails without the behaviour it names:
+//   glyphs    every built-in theme draws every character Facet's font draws in each style (own font or fallback)
 //   built     each built-in theme draws its own family in every type style a contract component uses (none falls
 //             back to Facet's font: "every type token's family is built at its size"), Facet draws its own
 //   size      a theme's type size is drawn ([floor, box], decision Q2) and the line box stays Facet's
@@ -50,6 +51,15 @@ export default {
       t.eq(out, [], 'every style in the theme family, built at its size');
       use(t, 'facet');
       t.eq(STYLES.filter((s) => !which(t, `type:${s}`).facet), [], 'Facet: its own fonts');
+    } },
+    { name: 'glyphs: every built-in theme draws every character Facet draws in each contract type style (its own font or the fallback)', mount: M, run(t) {
+      const out = [];
+      for (const th of ['facet', 'blockcraft', 'phosphor', 'win98']) {
+        use(t, th);
+        for (const s of STYLES) { const m = which(t, `type:${s}`).miss; if (m) out.push(`${th} ${s}: ${m}`); }
+      }
+      use(t, 'facet');
+      t.eq(out, [], 'no character drawn as nothing (a font shared by styles falls back to each style\'s own Facet font)');
     } },
     { name: 'size: the theme size is drawn within [floor, box], the line box stays', mount: M, run(t) {
       use(t, 'blockcraft');

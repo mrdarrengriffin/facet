@@ -15,7 +15,7 @@ Theme fonts (renderer/CONTRACT.md C49, fonts/fonts.json): every family a built-i
 `source: builtin` (or a plain family id) is built for every style of that font role, at the theme's type size for the
 style (tokens/theme.json type styles, within [floor, line box]) or else Facet's, at the family's nearest weight, with
 the style's glyph set. A glyph the family lacks fails the build unless the registry says `fallback: true` (then
-Facet's font draws it: LVGL fallback, listed in the report). A family without its licence file fails the build.
+the style's own Facet font draws it: LVGL fallback, one font header per style, listed in the report). A family without its licence file fails the build.
 1 bpp (crisp) where the family is a pixel font (`grid` = pixels per em) and the size is a whole multiple of its grid,
 else 4 bpp. Out: THEME_FONTS[] (family, style, size, font), STYLE_ROLE[] (the font role each style is drawn in) and
 <out>.json (bytes per font, family and theme: the flash report).
@@ -241,16 +241,20 @@ for fid, f in fonts.items():
     for g, end in zip(infos, accumulate(len(g.bitmap_data) for g in infos)):
         H.append(f"  {{{g.glyph}, {fid}_data + {end - len(g.bitmap_data)}, {g.advance}, {g.offset_x}, {g.offset_y}, {g.width}, {g.height}}},")
     H.append("};")
-    H.append(f"inline FacetFont F_{fid}{{{fid}_glyphs, {len(infos)}, {pt_to_px(face.size.ascender)}, "
-             f"{pt_to_px(face.size.height)}, {bpp}}};")
+    f["hdr"] = f"{fid}_glyphs, {len(infos)}, {pt_to_px(face.size.ascender)}, {pt_to_px(face.size.height)}, {bpp}"
     H.append("")
+# one font header per (theme font, style), sharing the glyphs: each falls back to ITS style's Facet font (LVGL keeps
+# one fallback per font, so a font shared by styles with different glyph sets would draw only the first one's)
+for fam, si, px, fid in sorted(set(theme_fonts)):
+    H.append(f"inline FacetFont F_{fid}_{si}{{{fonts[fid]['hdr']}}};  // {names[si]}")
+H.append("")
 H.append("// the font role each style is drawn in (tokens/theme.json roles: display, body, label, mono)")
 H.append(f"inline const int8_t STYLE_ROLE[] = {{{', '.join(map(str, style_role))}}};")
 H.append("// theme fonts: per family the font of each style it is built for (THEME_FONTS sorted by family, style)")
 H.append("struct ThemeFont { const char *family; int style, size; bool fallback; FacetFont *f; };")
 H.append("inline const ThemeFont THEME_FONTS[] = {")
 for fam, si, px, fid in sorted(set(theme_fonts)):
-    H.append(f'  {{"{fam}", {si}, {px}, {str(bool(reg[fam].get("fallback"))).lower()}, &F_{fid}}},  // {names[si]}')
+    H.append(f'  {{"{fam}", {si}, {px}, {str(bool(reg[fam].get("fallback"))).lower()}, &F_{fid}_{si}}},  // {names[si]}')
 H.append("  {nullptr, -1, 0, false, nullptr}};")
 H.append(f"constexpr int N_THEME_FONTS = {len(set(theme_fonts))};")
 H.append(f"constexpr int THEME_FONT_BYTES = {sum(r['bytes'] for r in tf_report)};")

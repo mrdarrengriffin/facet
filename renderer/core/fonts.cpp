@@ -9,6 +9,7 @@ namespace fw {
 const lv_font_t *theme_font(const char *family, int style, int px, bool *exact = nullptr);
 int style_role(int style);
 uint32_t role_glyph(int role, int i);
+std::string font_missing(const lv_font_t *f, int style);
 }
 #ifdef FW_1X
 #include "facet_fonts_1x.h"
@@ -72,6 +73,24 @@ const lv_font_t *fw::theme_font(const char *family, int style, int px, bool *exa
   const lv_font_t *f = best->f->get();
   if (best->fallback && !best->f->lv.fallback) best->f->lv.fallback = gen::STYLE_FONT[style]->get();
   return f;
+}
+// what Facet's font for the style draws that f (with its fallbacks) cannot: UTF-8, "" = it draws all of it (the gate:
+// tests/functional/theme_fonts.test.mjs "glyphs", every built-in theme and style)
+std::string fw::font_missing(const lv_font_t *f, int style) {
+  std::string out;
+  if (!f || style < 0 || style >= ty::N) return out;
+  const gen::FacetFont *ff = gen::STYLE_FONT[style];
+  lv_font_glyph_dsc_t g;
+  for (int i = 0; i < ff->count; i++) {
+    const uint32_t c = ff->glyphs[i].cp;
+    if (c == ' ' || c == 0xA0 || lv_font_get_glyph_dsc(f, &g, c, 0)) continue;
+    char b[5] = {};
+    if (c < 0x80) b[0] = (char) c;
+    else if (c < 0x800) { b[0] = (char) (0xC0 | c >> 6); b[1] = (char) (0x80 | (c & 0x3F)); }
+    else { b[0] = (char) (0xE0 | c >> 12); b[1] = (char) (0x80 | ((c >> 6) & 0x3F)); b[2] = (char) (0x80 | (c & 0x3F)); }
+    out += b;
+  }
+  return out;
 }
 int fw::style_role(int s) { return s >= 0 && s < ty::N ? gen::STYLE_ROLE[s] : 0; }
 // the code points the styles of a font role draw (the union of their Facet fonts' glyphs, ascending; 0 = the end):

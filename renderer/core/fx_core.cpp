@@ -27,6 +27,7 @@ void text_metrics(ty::Id s, int &line_space, int &pad_top, int &pad_bottom, int 
 const lv_font_t *theme_font(const char *family, int style, int px, bool *exact = nullptr);  // core/fonts.cpp: a built-in theme family's font
 int style_role(int style);                                          // the font role a type style is drawn in
 uint32_t role_glyph(int role, int i);                               // the code points the role's styles draw (0 = end)
+std::string font_missing(const lv_font_t *f, int style);            // what Facet's font for the style draws that f cannot
 }
 #include "font_store.h"
 #include "device.h"  // dev::build_tick: the touch chip read during a long build (#94)
@@ -1239,9 +1240,11 @@ std::string type_font_info(const char *type) {
   lv_font_glyph_dsc_t g;
   const int adv = lv_font_get_glyph_dsc(f, &g, 'M', 0) ? g.adv_w : 0;
   char b[200];
-  snprintf(b, sizeof b, "{\"px\":%d,\"line_height\":%d,\"adv_M\":%d,\"facet\":%s,\"download\":%s,\"exact\":%s,\"role\":%d}", px,
+  snprintf(b, sizeof b, "{\"px\":%d,\"line_height\":%d,\"adv_M\":%d,\"facet\":%s,\"download\":%s,\"exact\":%s,\"role\":%d,\"miss\":", px,
            (int) lv_font_get_line_height(f), adv, f == fw::font(id) ? "true" : "false", dl ? "true" : "false", exact || dl ? "true" : "false", r);
-  return b;
+  std::string o = b, m;  // "miss": the characters Facet's font draws in this style that the theme's font cannot (JSON string)
+  for (const char c : fw::font_missing(f, id)) { if (c == '"' || c == '\\') m += '\\'; m += c; }
+  return o + "\"" + m + "\"}";
 }
 const fw::Theme &palette(lv_display_t *d) {
   if (fw::T) look(d, fw::T);
