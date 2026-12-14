@@ -59,7 +59,15 @@ esphome:
     # the boot logo (fw_device.h boot_show, #245): right after the lvgl component sets up (400), before the rest
     - priority: 399
       then:
-        - lambda: 'fw::device::boot_show();'
+        - lambda: |-
+            fw::device::boot_show();
+            // the light writes its output only from the main loop, which starts after every component has set up
+            // (~6 s on the Waveshare): without this the backlight comes on with the first screen and the logo is
+            // never seen. Its restored brightness (gamma applied), straight to the output; the light's first loop
+            // pass writes the same level
+            float b = 0;
+            id(backlight).current_values_as_brightness(&b);
+            if (b > 0) id(backlight_pwm).set_level(b);
     - priority: -100
       then:
         - lambda: |-
