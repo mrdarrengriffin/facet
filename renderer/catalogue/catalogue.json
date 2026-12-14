@@ -314,7 +314,14 @@
   "boot_logo": {
    "name": "Boot logo",
    "update": false,
-   "props": [],
+   "props": [
+    {
+     "name": "version",
+     "type": "text",
+     "bindable": true,
+     "about": "The firmware version shown small under the logo. Empty hides it."
+    }
+   ],
    "events": {
     "open": [
      "nav.open"
@@ -5546,5 +5553,5 @@
    }
   }
  },
- "hash": "a36886b1"
+ "hash": "3e3cea1b"
 }

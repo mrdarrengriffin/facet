@@ -585,6 +585,7 @@ inline void boot_show() {
   lv_obj_set_size(box, LV_PCT(100), LV_PCT(100));
   lv_obj_center(box);
   ArduinoJson::JsonDocument p;
+  p["version"] = facet_build_version();  // small under the logo
   cc->build(box, p.as<fw::Props>());
   lv_obj_update_layout(boot_scr);
   fw::T = old;
