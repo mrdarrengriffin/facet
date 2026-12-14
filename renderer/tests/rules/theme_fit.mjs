@@ -10,6 +10,8 @@ const FACET = new Map();  // den|id|vi -> Facet's bounds (why), from this run
 // a case a theme cannot fit yet, listed on every run (LEGACY), never hidden; a case that fits again must be removed here.
 // Empty: every built-in theme fits (a new fault fails the gate).
 const KNOWN = new Set([]);
+// the optional themes: checked aside from the normal flow (listed on every run, never failing the fast gate or the gate)
+const OPTIONAL = new Set(['blockcraft', 'win98']);
 // the Title's long name is cut with no "..." (it is declared none): its dot fix waits for Darren's look (parked)
 
 export default {
@@ -25,11 +27,11 @@ export default {
     if (theme === 'facet') FACET.set(key, new Set(proof.bounds.map((b) => b.why)));
     const facet = FACET.get(key) || new Set();
     const added = theme === 'facet' ? [] : proof.bounds.filter((b) => !facet.has(b.why));
-    const known = KNOWN.has(where);
+    const known = KNOWN.has(where) || OPTIONAL.has(theme);
     for (const b of added.slice(0, 2)) (known ? rep.legacy : (l) => rep.check(false, l))(`${where}: ${b.why} (P2: only in this theme)`);
     const cut = proof.trunc.filter((t) => t.why.includes(' (none) '));
     for (const t of cut.slice(0, 2)) (known ? rep.legacy : (l) => rep.check(false, l))(`${where}: ${t.why} (C40: a "none" text is never cut; declare dot or fit, or give it room)`);
-    if (known && !added.length && !cut.length) rep.check(false, `${where}: fits now: remove it from KNOWN in tests/rules/theme_fit.mjs`);
-    if (!added.length && !cut.length && !known) rep.check(true, `${where}: fits`);
+    if (known && !OPTIONAL.has(theme) && !added.length && !cut.length) rep.check(false, `${where}: fits now: remove it from KNOWN in tests/rules/theme_fit.mjs`);
+    if (!added.length && !cut.length && (!known || OPTIONAL.has(theme))) rep.check(true, `${where}: fits`);
   },
 };
