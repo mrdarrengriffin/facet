@@ -590,6 +590,7 @@ inline void boot_show() {
   fw::T = old;
   lv_screen_load(boot_scr);
   lv_refr_now(nullptr);
+  ESP_LOGW("facet_wb", "boot logo drawn at %u ms", (unsigned) (esp_timer_get_time() / 1000));
 }
 
 // ---------------------------------------------------------------- firmware update notice
@@ -2864,6 +2865,7 @@ inline void setup() {
     if (show(req.as<ArduinoJson::JsonObjectConst>(), out.to<ArduinoJson::JsonObject>()) && crashed) save();
   }
   ESP_LOGI("facet_wb", "%u components, showing %s", (unsigned) fw::reg().size(), S.shown.c_str());
+  ESP_LOGW("facet_wb", "first screen built at %u ms", (unsigned) (esp_timer_get_time() / 1000));  // boot timing (#245)
   lv_timer_create(drain, 20, nullptr);
   // settings (core/device.h): the shown page follows every change; the probation chip follows the look
   fw::dev::observe([](const char *id, const char *, fw::dev::From from) {
