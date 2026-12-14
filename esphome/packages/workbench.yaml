@@ -67,7 +67,8 @@ esphome:
             // pass writes the same level
             float b = 0;
             id(backlight).current_values_as_brightness(&b);
-            if (b > 0) id(backlight_pwm).set_level(b);
+            ESP_LOGW("facet_wb", "boot backlight: light on %d, level %.2f", (int) id(backlight).current_values.is_on(), b);
+            id(backlight_pwm).set_level(b > 0 ? b : 1.0f);
     - priority: -100
       then:
         - lambda: |-
