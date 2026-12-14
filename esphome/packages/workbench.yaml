@@ -68,7 +68,7 @@ esphome:
             float b = 0;
             id(backlight).current_values_as_brightness(&b);
             ESP_LOGW("facet_wb", "boot backlight: light on %d, level %.2f", (int) id(backlight).current_values.is_on(), b);
-            id(backlight_pwm).set_level(b > 0 ? b : 1.0f);
+            id(backlight_pwm).set_level(b > 0 ? b : 0.5f);  // the logo at half brightness: the light sets its own level with the first screen
     - priority: -100
       then:
         - lambda: |-
