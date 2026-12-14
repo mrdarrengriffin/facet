@@ -311,6 +311,20 @@
     "bytes_est": 1440
    }
   },
+  "boot_logo": {
+   "name": "Boot logo",
+   "update": false,
+   "props": [],
+   "events": {
+    "open": [
+     "nav.open"
+    ]
+   },
+   "cost": {
+    "objects": 1,
+    "bytes_est": 160
+   }
+  },
   "bottom_sheet": {
    "name": "Bottom sheet",
    "update": true,
@@ -5532,5 +5546,5 @@
    }
   }
  },
- "hash": "3e90ea83"
+ "hash": "a36886b1"
 }

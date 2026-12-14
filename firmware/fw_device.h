@@ -562,6 +562,36 @@ inline void probation_start() {
   probation_tick(PR.timer);
 }
 
+// ---------------------------------------------------------------- boot logo
+// The panel draws the Facet logo (components/boot_logo.cpp) the moment LVGL is up (workbench.yaml on_boot, just
+// after the lvgl component), drawn at once (lv_refr_now: no loop runs yet). Everything after it (specs, theme, the
+// Home Assistant link, the first screen's build) happens while it shows; setup() deletes it and the first loop pass
+// draws the first screen over it, so it adds no wait. Dark theme, default accent: the saved look isn't loaded yet.
+// The Rotate screen setting applies later (setup()), so a turned panel shows the logo as mounted.
+inline lv_obj_t *boot_scr = nullptr;
+inline void boot_show() {
+  fw::bundle::link_all();
+  const fw::Component *cc = fw::find("boot_logo");
+  if (!cc) return;
+  const fw::Theme *old = fw::T;
+  fw::T = fw::theme(false);
+  boot_scr = lv_obj_create(nullptr);
+  lv_obj_remove_style_all(boot_scr);
+  lv_obj_remove_flag(boot_scr, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_style_bg_color(boot_scr, fw::T->bg, 0);
+  lv_obj_set_style_bg_opa(boot_scr, LV_OPA_COVER, 0);
+  lv_obj_t *box = lv_obj_create(boot_scr);  // the logo's box: the whole screen (it centres itself in the box it is given)
+  lv_obj_remove_style_all(box);
+  lv_obj_set_size(box, LV_PCT(100), LV_PCT(100));
+  lv_obj_center(box);
+  ArduinoJson::JsonDocument p;
+  cc->build(box, p.as<fw::Props>());
+  lv_obj_update_layout(boot_scr);
+  fw::T = old;
+  lv_screen_load(boot_scr);
+  lv_refr_now(nullptr);
+}
+
 // ---------------------------------------------------------------- firmware update notice
 // Before new firmware installs (ESPHome http_request OTA: the update entity's Install), the panel shows the real
 // Firmware update view (components/fw_update_view.cpp) full screen on the top layer, in the device's look; the board
@@ -2801,6 +2831,7 @@ inline void setup() {
     if (lv_indev_get_type(i) == LV_INDEV_TYPE_POINTER) lv_indev_add_event_cb(i, [](lv_event_t *) { fw::dev::nav_touch(); }, LV_EVENT_RELEASED, nullptr);
   S.scr = lv_obj_create(nullptr);
   lv_screen_load(S.scr);
+  if (boot_scr) { lv_obj_delete(boot_scr); boot_scr = nullptr; }  // the logo stays on the glass until the first loop pass draws
   spec_storage();     // screen specs: the overrides from NVS (each falls back to its last good copy, then factory)
   theme_storage();    // the sent theme: its last-good copy from NVS (theme engine T4)
   agent::setup();     // API keys (core/keys.h): restored from NVS, kept there

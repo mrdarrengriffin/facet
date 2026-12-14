@@ -56,6 +56,10 @@ esphome:
             panel::boot::start();
             // the installed version = this build's; the notes of every version since it (board/fw_update.h)
             panel::fwu::watch(id(fw_update), id(fw_http), "${update_manifest}");
+    # the boot logo (fw_device.h boot_show, #245): right after the lvgl component sets up (400), before the rest
+    - priority: 399
+      then:
+        - lambda: 'fw::device::boot_show();'
     - priority: -100
       then:
         - lambda: |-

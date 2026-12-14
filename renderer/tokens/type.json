@@ -86,6 +86,12 @@
       "chars": [
         "AMP"
       ]
+    },
+    "wordmark": {
+      "about": "the letters of the Facet wordmark (Boot logo)",
+      "chars": [
+        "Facet"
+      ]
     }
   },
   "numbers": [
@@ -825,6 +831,25 @@
         "colon": 0.42,
         "colonY": -0.09,
         "about": "fixed digit cells (em), as the clock digits"
+      }
+    },
+    "wordmark": {
+      "scale": "screen",
+      "font": "sans",
+      "weight": 600,
+      "size": 56,
+      "box": 56,
+      "lineHeight": 1,
+      "letterSpacing": 0,
+      "case": "none",
+      "glyphs": "wordmark",
+      "use": "the Facet wordmark beside the mark (Boot logo; the logo artwork is Inter semibold)",
+      "sample": "Facet",
+      "1x": {
+        "size": 36,
+        "box": 36,
+        "weight": 600,
+        "letterSpacing": 0
       }
     }
   }
