@@ -3107,6 +3107,81 @@
     "bytes_est": 1280
    }
   },
+  "pr_row": {
+   "name": "Pull request row",
+   "update": false,
+   "props": [
+    {
+     "name": "over",
+     "type": "text",
+     "bindable": true,
+     "about": "The line above the title: repository and number."
+    },
+    {
+     "name": "title",
+     "type": "text",
+     "bindable": true,
+     "about": "The pull request's title."
+    },
+    {
+     "name": "status",
+     "type": "text",
+     "bindable": true,
+     "about": "Where it stands, in a word or two, such as CI fail or Approved. Empty hides it."
+    },
+    {
+     "name": "tone",
+     "type": "select",
+     "bindable": true,
+     "options": [
+      "ok",
+      "warn",
+      "error",
+      "working",
+      "info",
+      "idle"
+     ],
+     "about": "The status's colour: ok, warn, error, working (the accent), info or idle."
+    },
+    {
+     "name": "checks",
+     "type": "text",
+     "bindable": true,
+     "about": "Its checks in order, comma separated: pass, fail, run or skip. Empty shows no pips."
+    },
+    {
+     "name": "checks_text",
+     "type": "text",
+     "bindable": true,
+     "about": "The words after the pips, such as 2 of 3 checks."
+    },
+    {
+     "name": "end",
+     "type": "text",
+     "bindable": true,
+     "about": "The words at the end of the checks line: the change size and age (compact: the age)."
+    },
+    {
+     "name": "size",
+     "type": "select",
+     "bindable": true,
+     "options": [
+      "full",
+      "compact"
+     ],
+     "about": "full is the three-line row; compact is one smaller line, for recently merged."
+    }
+   ],
+   "events": {
+    "open": [
+     "nav.open"
+    ]
+   },
+   "cost": {
+    "objects": 8,
+    "bytes_est": 1280
+   }
+  },
   "progress_ring": {
    "name": "Progress ring",
    "update": true,
@@ -5553,5 +5628,5 @@
    }
   }
  },
- "hash": "3e3cea1b"
+ "hash": "a82643fa"
 }

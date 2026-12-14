@@ -30,7 +30,6 @@
       {"id": "plants", "label": "Plants", "about": "Which plants need water first, with each one's soil moisture against its own limit.", "pictures": [{"file": "plants", "alt": "Plants: the driest plant and the rest in a list"}]},
       {"id": "blinds", "label": "Blinds and curtains", "about": "How far a blind or curtain is open, with open, stop and close.", "pictures": [{"file": "blinds", "alt": "A blind 60% open with open, stop and close"}]},
       {"id": "lock", "label": "Door lock", "about": "Whether the door is locked, who last locked or unlocked it, and a hold to open.", "note": "Opening a door takes a hold, never a single tap.", "pictures": [{"file": "lock", "alt": "Door lock: jammed, with the last 24 hours"}]},
-      {"id": "github", "label": "GitHub", "about": "The pull requests waiting on you: reviews, assignments and failing checks.", "pictures": [{"file": "github", "alt": "GitHub: three pull requests that need you"}]},
       {"id": "thermostat", "label": "Thermostat", "about": "The room's temperature on a dial, the target you set and the heating mode.", "pictures": [{"file": "thermostat", "alt": "Thermostat: 19.4 degrees, heating to 21"}]},
       {"id": "lightning", "label": "Lightning", "about": "The nearest lightning strike, how many in the last 15 minutes and whether it's coming closer.", "pictures": [{"file": "lightning", "alt": "Lightning: quiet, nothing within 100 km"}]},
       {"id": "print", "label": "3D print", "about": "A 3D print's progress, time left and temperatures, with the model being printed.", "note": "Getting the 3D model of the print is still being worked out.", "pictures": [{"file": "print", "alt": "3D print: the model being printed"}]}
@@ -148,6 +147,14 @@
       "screens": ["bins"],
       "core": ["bins_source.cpp"],
       "roadmap": ["Bins"]
+    },
+    {
+      "id": "github",
+      "label": "GitHub",
+      "docs": true, "status": "wip", "firmware": false,
+      "screens": ["github"],
+      "components": ["pr_row"],
+      "core": ["github_source.cpp"]
     },
     {
       "id": "workbench",

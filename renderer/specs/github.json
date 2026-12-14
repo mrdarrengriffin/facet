@@ -1,0 +1,224 @@
+{
+ "v": 1,
+ "id": "github",
+ "locked": true,
+ "name": "GitHub",
+ "rev": 1,
+ "role": "page",
+ "params": {
+  "view": {
+   "about": "Which list shows: the pull requests that need you, or your own.",
+   "type": "hidden",
+   "default": "needs"
+  },
+  "source": {
+   "about": "Where the pull requests come from: GitHub itself, or made-up sample ones for previews.",
+   "type": "select",
+   "options": [
+    "github",
+    "sample"
+   ],
+   "label": "Source",
+   "default": "github"
+  },
+  "user": {
+   "about": "Your GitHub username: whose pull requests to show.",
+   "type": "text",
+   "label": "GitHub username",
+   "default": ""
+  }
+ },
+ "feeds": {
+  "panel.github": {
+   "source": "$source",
+   "user": "$user"
+  }
+ },
+ "card": {
+  "icon": "github",
+  "preview": "github",
+  "mode": "text",
+  "text": {
+   "e": "panel.github",
+   "a": "card_text"
+  },
+  "sub": {
+   "e": "panel.github",
+   "a": "card_sub"
+  }
+ },
+ "header": {
+  "label": "GitHub",
+  "back": true
+ },
+ "layout": "list",
+ "nodes": [
+  {
+   "c": "segmented",
+   "in": "header",
+   "p": {
+    "options": "Needs you, Mine",
+    "selected": {
+     "e": "",
+     "s": "$view",
+     "map": {
+      "needs": "Needs you",
+      "mine": "Mine"
+     },
+     "else": "Needs you"
+    }
+   },
+   "on": {
+    "change": {
+     "do": "screen.param",
+     "param": "view"
+    }
+   }
+  },
+  {
+   "c": "hero_block",
+   "p": {
+    "label_type": "title",
+    "n": {
+     "e": "panel.github",
+     "a": "needs_n"
+    },
+    "label": "need you",
+    "line": {
+     "e": "panel.github",
+     "a": "needs_line"
+    },
+    "accent": true
+   },
+   "show": {
+    "e": "",
+    "s": "$view",
+    "map": {
+     "needs": "1"
+    },
+    "else": ""
+   }
+  },
+  {
+   "c": "grid",
+   "p": {
+    "cols": 1,
+    "gap": "none",
+    "aspect": "row",
+    "items": {
+     "e": "panel.github",
+     "a": "needs"
+    },
+    "empty": "Nothing needs you."
+   },
+   "show": {
+    "e": "",
+    "s": "$view",
+    "map": {
+     "needs": "1"
+    },
+    "else": ""
+   },
+   "cell": {
+    "c": "pr_row",
+    "p": {
+     "over": "$item.over",
+     "title": "$item.title",
+     "status": "$item.status",
+     "tone": "$item.tone",
+     "checks": "$item.checks",
+     "checks_text": "$item.checks_text",
+     "end": "$item.end"
+    }
+   }
+  },
+  {
+   "c": "hero_block",
+   "p": {
+    "label_type": "title",
+    "n": {
+     "e": "panel.github",
+     "a": "mine_n"
+    },
+    "label": "open",
+    "line": {
+     "e": "panel.github",
+     "a": "mine_line"
+    },
+    "accent": false
+   },
+   "show": {
+    "e": "",
+    "s": "$view",
+    "map": {
+     "mine": "1"
+    },
+    "else": ""
+   }
+  },
+  {
+   "c": "grid",
+   "p": {
+    "cols": 1,
+    "gap": "none",
+    "aspect": "row",
+    "items": {
+     "e": "panel.github",
+     "a": "mine"
+    },
+    "empty": "No open pull requests."
+   },
+   "show": {
+    "e": "",
+    "s": "$view",
+    "map": {
+     "mine": "1"
+    },
+    "else": ""
+   },
+   "cell": {
+    "c": "pr_row",
+    "p": {
+     "over": "$item.over",
+     "title": "$item.title",
+     "status": "$item.status",
+     "tone": "$item.tone",
+     "checks": "$item.checks",
+     "checks_text": "$item.checks_text",
+     "end": "$item.end"
+    }
+   }
+  },
+  {
+   "c": "section_header",
+   "p": {
+    "title": "merged",
+    "badge": false,
+    "right": "none",
+    "size": "sm"
+   }
+  },
+  {
+   "c": "grid",
+   "p": {
+    "cols": 1,
+    "gap": "none",
+    "aspect": "row",
+    "items": {
+     "e": "panel.github",
+     "a": "merged"
+    },
+    "empty": "Nothing merged lately."
+   },
+   "cell": {
+    "c": "pr_row",
+    "p": {
+     "size": "compact",
+     "over": "$item.over",
+     "title": "$item.title",
+     "end": "$item.end"
+    }
+   }
+  }
+ ]
+}

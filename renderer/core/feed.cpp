@@ -13,7 +13,7 @@ std::vector<Feed *> &list() { static std::vector<Feed *> v; return v; }
 // ha::on_local takes a plain function: one per feed slot
 template <int N> void tramp() { if (N < (int) list().size()) list()[N]->run(); }
 using Fn = void (*)();
-constexpr Fn TRAMP[] = {tramp<0>, tramp<1>, tramp<2>, tramp<3>, tramp<4>, tramp<5>, tramp<6>, tramp<7>};
+constexpr Fn TRAMP[] = {tramp<0>, tramp<1>, tramp<2>, tramp<3>, tramp<4>, tramp<5>, tramp<6>, tramp<7>, tramp<8>, tramp<9>, tramp<10>, tramp<11>};
 // HA says it is away, or has no such entity (not: not yet known); back from it = a round that fetches again
 bool bad(const std::string &v) { return v.empty() || v == "unavailable" || v == "unknown"; }
 }  // namespace
