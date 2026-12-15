@@ -98,7 +98,7 @@
       "needs": null,
       "feed": "panel.github",
       "sources": [
-        {"id": "github", "kind": "direct", "name": "GitHub", "line": "over the internet · a username, no key for public repos", "adapter": "github", "setup": ["your GitHub username", "internet access; a read-only token for private repositories (optional)"], "about": "The GitHub API over the internet: the pull requests that ask for your review or are assigned to you, and your own, with their checks. Without a token only public repositories, within GitHub's limit of 60 requests an hour."}
+        {"id": "github", "kind": "direct", "name": "GitHub", "line": "over the internet · a username, no key for public repos", "adapter": "github", "setup": ["your GitHub username", "internet access; a read-only token for private repositories (optional)"], "about": "The GitHub API over the internet: the pull requests that ask for your review or are assigned to you, and your own, with their checks. Without a token only public repositories, within GitHub's limit of 60 requests an hour; with one, private repositories too, read in one request."}
       ]
     },
     "bins": {
@@ -508,7 +508,7 @@
     }
   },
   "feeds": {
-    "panel.github": {"required": ["needs_n","mine_n"], "optional": ["needs_line","mine_line","needs","mine","merged","card_text","card_sub"]},
+    "panel.github": {"required": ["needs_n","mine_n"], "optional": ["needs_line","mine_line","needs","mine","merged","card_text","card_sub","sel_over","sel_title","sel_status","sel_tone","sel_facts","sel_checks","sel_checks_line"]},
     "panel.bins": {"required": ["when","bins"], "optional": ["moment","caption","accent","tone","colours","line","coming","more","yours"]},
     "panel.calendar": {"required": ["hero_n","hero_label","card"], "optional": ["card_n","hero_line","hero_accent","month_title","month_here","shown","day_title","sheet","agenda","month_days","calendars","day_events"]},
     "panel.clock": {"required": ["time","date"], "optional": ["day"]},
