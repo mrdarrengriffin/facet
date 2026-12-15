@@ -11181,7 +11181,7 @@
    },
    "panel.github": {
     "source": "github",
-    "every_ms": 120000,
+    "every_ms": 5000,
     "fields": [
      {
       "name": "needs_n",
