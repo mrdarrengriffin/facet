@@ -35,7 +35,7 @@ void on_get(Sink f) { sink = f; }
 bool ready() { return sink != nullptr; }
 int open_reads() { return (int) reads().size(); }
 
-uint32_t get(const std::string &url, Done done, size_t max) {
+uint32_t get(const std::string &url, Done done, size_t max, const std::string &auth) {
   for (auto &kv : reads())
     if (kv.second.url == url) { kv.second.done = std::move(done); return kv.first; }
   if (!sink) {
@@ -46,7 +46,7 @@ uint32_t get(const std::string &url, Done done, size_t max) {
   const uint32_t id = next_id++;
   Read &r = reads()[id];
   r.url = url, r.max = max, r.done = std::move(done), r.at = lv_tick_get();
-  sink(id, url);
+  sink(id, url, auth);
   return id;
 }
 void cancel(uint32_t id) { reads().erase(id); }

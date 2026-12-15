@@ -2185,6 +2185,7 @@ class Handler : public AsyncWebHandler {
         d["state"] = !hl::ready() ? "off" : st == hl::CHECKING ? "checking" : st == hl::FAIL ? "failed" : hl::checked() ? "linked" : "set";
         d["url"] = hl::url(), d["token"] = hl::token_hint(), d["why"] = hl::why();
         d["pairing"] = hl::pairing_word(hl::pairing());  // Home Assistant's encryption key: none / unpaired / paired / fixed
+        d["github"] = fw::dev::github_link::token_hint();  // the GitHub screen's token (github_link): its last 4 only
       }, 2000);
       // does homeassistant.local answer from here (mDNS through lwIP)? the page offers it as the address. Looked up on
       // this HTTP task, once, again a minute later while it does not
@@ -2789,6 +2790,19 @@ inline void setup() {
     if (nvs_open("facet_halink", NVS_READWRITE, &w) != ESP_OK) { ESP_LOGE("facet_wb", "HA link NVS: cannot open"); return; }
     nvs_set_str(w, "url", url.c_str());
     nvs_set_str(w, "tok", tok.c_str());
+    nvs_commit(w);
+    nvs_close(w);
+  });
+  // the GitHub feed's token (core/device.h github_link), NVS "facet_github" / "tok"; never logged
+  if (nvs_open("facet_github", NVS_READONLY, &h) == ESP_OK) {
+    const std::string tok = nvs_str(h, "tok");
+    nvs_close(h);
+    if (!tok.empty()) fw::dev::github_link::restore(tok);
+  }
+  fw::dev::github_link::on_store([](const std::string &tok) {
+    nvs_handle_t w;
+    if (nvs_open("facet_github", NVS_READWRITE, &w) != ESP_OK) { ESP_LOGE("facet_wb", "GitHub token NVS: cannot open"); return; }
+    if (tok.empty()) nvs_erase_key(w, "tok"); else nvs_set_str(w, "tok", tok.c_str());
     nvs_commit(w);
     nvs_close(w);
   });

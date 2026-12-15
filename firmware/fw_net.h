@@ -32,7 +32,7 @@ namespace fw::device::netread {
 constexpr int READ_MS = 10000;
 constexpr size_t PSRAM_FOR_BODY = 160 * 1024;  // the body's room (MAX_BODY + growth), asked of PSRAM before a read
 
-struct Req { uint32_t id; std::string url; };
+struct Req { uint32_t id; std::string url, auth; };  // auth: an Authorization value (core/net.h), never logged
 struct Res { uint32_t id; bool ok; std::string body, why; int status = 0; std::vector<std::pair<std::string, std::string>> head; };
 struct State {
   std::mutex m;
@@ -53,7 +53,7 @@ inline esp_err_t on_event(esp_http_client_event_t *e) {
       if (!strcasecmp(e->header_key, k)) ((Res *) e->user_data)->head.push_back({k, std::string(e->header_value).substr(0, 40)});
   return ESP_OK;
 }
-inline void read(const std::string &url, Res &r) {
+inline void read(const std::string &url, const std::string &auth, Res &r) {
   const int64_t t0 = esp_timer_get_time();
   if (fw::device::images::low_memory(PSRAM_FOR_BODY)) { r.why = "the panel is low on memory"; return; }
   esp_http_client_config_t c{};
@@ -71,6 +71,7 @@ inline void read(const std::string &url, Res &r) {
   esp_http_client_handle_t h = esp_http_client_init(&c);
   if (!h) { r.why = "out of memory"; return; }
   esp_http_client_set_header(h, "Accept", "application/json");
+  if (!auth.empty()) esp_http_client_set_header(h, "Authorization", auth.c_str());
   const auto late = [&] { return (esp_timer_get_time() - t0) / 1000 >= READ_MS; };
   int status = 0;
   int64_t len = -1;
@@ -85,6 +86,7 @@ inline void read(const std::string &url, Res &r) {
     if ((status == 301 || status == 302 || status == 303 || status == 307 || status == 308) && hop < 3) {
       r.head.clear();  // the next hop's headers count
       if (esp_http_client_set_redirection(h) != ESP_OK) { r.why = "a redirect without a Location"; goto out; }
+      if (!auth.empty()) esp_http_client_delete_header(h, "Authorization");  // the key never follows a redirect
       esp_http_client_close(h);
       continue;
     }
@@ -163,7 +165,7 @@ inline void worker(void *) {
       continue;
     }
     Res r{q.id, false, {}, {}, 0, {}};
-    read(q.url, r);
+    read(q.url, q.auth, r);
     fw::stacks::note(fw::stacks::NET);
     std::lock_guard<std::mutex> l(s.m);
     s.done.push_back(std::move(r));
@@ -195,9 +197,9 @@ inline void pump(lv_timer_t *) {
   }
 }
 inline void setup() {
-  fw::net::on_get([](uint32_t id, const std::string &url) {
+  fw::net::on_get([](uint32_t id, const std::string &url, const std::string &auth) {
     std::lock_guard<std::mutex> l(S().m);
-    S().queue.push_back({id, url});
+    S().queue.push_back({id, url, auth});
   });
   lv_timer_create(pump, 100, nullptr);
 }

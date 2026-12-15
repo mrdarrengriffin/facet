@@ -222,7 +222,7 @@ constexpr Rule RULES[] = {
 constexpr const char *ACTIONS[] = {"light.switch", "light.toggle", "light.brightness", "climate.set_temperature",
                                    "climate.set_hvac_mode", "climate.set_preset_mode", "media.control", "cover.control", "lock.control", "vacuum.control", "screen.toggle", "screen.param",
                                    "nav.open", "nav.back", "timer.start", "timer.extend", "timer.cancel", "timer.stop", "timer.select", "timer.new", "timer.back",
-                                   "calendar.control", "flights.select", "script.run", "scene.activate", "automation.trigger", "button.press", "entity.toggle", "ha.connect", "ha.entities"};
+                                   "calendar.control", "flights.select", "script.run", "scene.activate", "automation.trigger", "button.press", "entity.toggle", "ha.connect", "ha.entities", "github.connect"};
 // The one closed action list, documented (CONTRACT.md C50): every action a spec node, an agent (POST /fw/act) or Home
 // Assistant (facet_act) can run, with its fields and one example. GET /fw/act, the catalogue's "act" and the agent docs
 // are generated from it; act() checks "value" against `value` (outside a spec the value a component's event would give
@@ -261,6 +261,7 @@ constexpr ActionDoc ACTION_DOCS[] = {
     {"entity.toggle", "Toggle a fan, an input boolean or an automation (an automation: enable / disable).", "e|entity|required|fan.x, input_boolean.x or automation.x", "", R"({"do":"entity.toggle","e":"fan.bedroom"})", false},
     {"ha.connect", "Set the panel's own Home Assistant link: its address and a long-lived token (kept on the panel, never shown back).", "url|text|required|http(s)://host:port, at most 128;token|text|optional|a long-lived access token (empty = keep the one set)", "", R"({"do":"ha.connect","url":"http://homeassistant.local:8123","token":"eyJhbGciOiJIUzI1NiJ9.example.token"})", false},
     {"ha.entities", "Read the entity lists the pickers offer from Home Assistant (the panel's own link).", "domains|text|optional|a comma list of domains (light, sensor, ...), empty = every domain", "", R"({"do":"ha.entities","domains":"light,media_player"})", false},
+    {"github.connect", "Set the GitHub screen's optional read-only token (private repositories, more requests); kept on the panel, never shown back.", "token|text|optional|a GitHub personal access token, read-only (empty = remove the one set)", "", R"({"do":"github.connect","token":"github_pat_example"})", false},
 };
 static_assert(sizeof ACTION_DOCS / sizeof ACTION_DOCS[0] == sizeof ACTIONS / sizeof ACTIONS[0], "every action has its ACTION_DOCS row (CONTRACT.md C50)");
 inline const ActionDoc *action_doc(const std::string &d) {
@@ -530,6 +531,12 @@ inline void check_action(ArduinoJson::JsonVariantConst a, const char *comp, cons
     bool tok = t.size() <= 512;
     for (char c : t) tok = tok && (isalnum((unsigned char) c) || c == '.' || c == '_' || c == '-');
     if (!tok) err(e, path + ".token", "bad_action", "token: a long-lived access token (letters, digits, . _ -)");
+  }
+  if (d == "github.connect") {  // the GitHub feed's token (core/device.h github_link): never echo it
+    const std::string t = a["token"] | "";
+    bool tok = t.size() <= 255;
+    for (char c : t) tok = tok && (isalnum((unsigned char) c) || c == '_');
+    if (!tok) err(e, path + ".token", "bad_action", "token: a GitHub personal access token (letters, digits, _)");
   }
   if (d == "ha.entities") {
     const std::string ds = a["domains"] | "";
@@ -1505,6 +1512,7 @@ inline bool run_action(Screen *s, Node &n, ArduinoJson::JsonVariantConst a, cons
   auto refuse = [&](const char *w) { if (why_out && why_out->empty()) *why_out = w; return true; };
   if (d == "nav.back") { emit(n.obj, "back"); return true; }
   if (d == "ha.connect") { dev::ha_link::configure(a["url"] | "", a["token"] | ""); return true; }
+  if (d == "github.connect") { dev::github_link::configure(a["token"] | ""); return true; }
   if (d == "ha.entities") {
     const char *why = dev::ha_link::fetch(a["domains"] | "");
     if (*why) return refuse(why);

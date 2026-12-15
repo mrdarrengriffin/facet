@@ -4858,7 +4858,8 @@
   "button.press",
   "entity.toggle",
   "ha.connect",
-  "ha.entities"
+  "ha.entities",
+  "github.connect"
  ],
  "act": [
   {
@@ -5464,6 +5465,22 @@
     "do": "ha.entities",
     "domains": "light,media_player"
    }
+  },
+  {
+   "do": "github.connect",
+   "about": "Set the GitHub screen's optional read-only token (private repositories, more requests); kept on the panel, never shown back.",
+   "fields": [
+    {
+     "name": "token",
+     "type": "text",
+     "need": "optional",
+     "limits": "a GitHub personal access token, read-only (empty = remove the one set)"
+    }
+   ],
+   "example": {
+    "do": "github.connect",
+    "token": "github_pat_example"
+   }
   }
  ],
  "fmt": [
@@ -5628,5 +5645,5 @@
    }
   }
  },
- "hash": "a82643fa"
+ "hash": "c27d91d6"
 }

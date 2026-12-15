@@ -11,6 +11,8 @@
 // The answer's head (head(), read inside done): the HTTP status and a public API's rate-limit headers, so a feed can
 // tell "the site said 429, wait until the reset" from "couldn't reach the site", and pace itself to its daily quota. The
 // platform hands them over before the end (status(), header(): only the keys below are kept); -1 / 0 = not sent.
+// auth: an Authorization header value for this read ("Bearer <token>"; "" = none), for a source the owner gave a key
+// (the GitHub feed's optional token). It goes to the sink with the url and nowhere else: never logged, never kept here.
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -28,10 +30,10 @@ const Head &head();  // the head of the answer done is handling now (outside don
 constexpr size_t MAX_BODY = 128 * 1024;  // the most a feed reads in one go (adsb.lol: ~520 B an aircraft; 50 km round a
                                          // big airport ~50 KB, 100 km ~100 KB)
 constexpr uint32_t TIMEOUT_MS = 15000;  // a read open longer fails "timeout"
-uint32_t get(const std::string &url, Done done, size_t max = MAX_BODY);  // 0 = failed at once (done already called)
+uint32_t get(const std::string &url, Done done, size_t max = MAX_BODY, const std::string &auth = "");  // 0 = failed at once (done already called)
 void cancel(uint32_t id);  // done is never called for it
 bool ready();              // a transport is set
-using Sink = void (*)(uint32_t id, const std::string &url);
+using Sink = void (*)(uint32_t id, const std::string &url, const std::string &auth);
 void on_get(Sink f);
 void chunk(uint32_t id, const char *p, size_t n);
 void status(uint32_t id, int code);                                  // before finish / give

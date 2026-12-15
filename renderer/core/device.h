@@ -355,6 +355,20 @@ uint32_t ws(const std::string &cmd, std::function<void(const char *, size_t)> fe
 // states/<entity>, calendars, calendars/<calendar>?start&end). 0 = not ready or no transport (end is not called).
 uint32_t get(const std::string &path, std::function<void(const char *, size_t)> feed, std::function<void(bool, const std::string &)> end);
 }  // namespace ha_link
+// github_link: the GitHub feed's optional read-only token (core/github_source.cpp): with it the feed sees private
+// repositories too and has 5,000 requests an hour instead of 60. Same rules as ha_link's token: kept on the panel (the
+// firmware's NVS through on_store / restore; WASM: memory only), never shown back in full (token_hint: the last 4), never
+// logged, never in the deck, the settings or an export. It leaves the core only as the Authorization of the feed's own
+// reads to api.github.com (core/net.h auth). Agents / HA: action github.connect {token} ("" = remove it).
+namespace github_link {
+void configure(const std::string &token);  // stores it (on_store) and refreshes the feed; "" = remove
+void restore(const std::string &token);    // the firmware at boot (no store)
+void on_store(void (*f)(const std::string &token));
+bool has_token();
+std::string token_hint();  // "" or "...ab12"
+std::string auth();        // "Bearer <token>" or ""
+uint32_t rev();            // moves on every change (the feed starts over)
+}  // namespace github_link
 Timer &timer();  // legacy view of the list (above): the soonest running, else the first done
 bool in_device(lv_obj_t *obj);  // obj is part of a mounted device (the panel), not a workbench page alone
 lv_obj_t *first_root();  // the first mounted device's root, nullptr = none (fw::spec::act: nav.* from an agent / HA)

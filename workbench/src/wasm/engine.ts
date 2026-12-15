@@ -145,7 +145,7 @@ export class Engine {
       if (gets !== '[]') for (const g of JSON.parse(gets) as (number | { id: number; ws?: unknown; get?: string })[]) void (typeof g === 'number' ? e.haStates(g) : g.get !== undefined ? e.haGet(g.id, g.get) : e.haWs(g.id, g.ws));
       // the feeds' web reads (core/net.h: a public API a direct source reads, such as adsb.lol), through /api/wasm/web (no CORS there)
       const webs = e.m._fw_net_gets ? e.str(e.m._fw_net_gets()) : '[]';
-      if (webs !== '[]') for (const w of JSON.parse(webs) as { id: number; url: string }[]) void e.webGet(w.id, w.url);
+      if (webs !== '[]') for (const w of JSON.parse(webs) as { id: number; url: string; auth?: string }[]) void e.webGet(w.id, w.url, w.auth);
     };
     requestAnimationFrame(frame);
     if (e.m._fw_ha_wants) e.haLoop();
@@ -276,10 +276,10 @@ export class Engine {
     if (this.alive) this.withStr(why, (pw) => this.m._fw_ha_got(id, ok, pw));
   }
   /** one web read for a feed (core/net.h), streamed into the module as the panel's HTTP task would */
-  private async webGet(id: number, url: string) {
+  private async webGet(id: number, url: string, auth?: string) {
     let ok = 0, why = '';
     try {
-      const r = await fetch(`/api/wasm/web?url=${encodeURIComponent(url)}`, { cache: 'no-store' });
+      const r = await fetch(`/api/wasm/web?url=${encodeURIComponent(url)}`, { cache: 'no-store', headers: auth ? { 'x-facet-auth': auth } : {} });
       if (this.alive && this.m._fw_net_status) {  // the site's status and rate-limit headers (core/net.h head())
         const st = Number(r.headers.get('x-facet-status') || 0);
         if (st) this.m._fw_net_status(id, st);

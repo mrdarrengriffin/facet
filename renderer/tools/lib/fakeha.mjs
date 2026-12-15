@@ -155,10 +155,11 @@ export class FakeImg {
 // body back (fw_net_chunk) and ends it (fw_net_got). serve(match, body | (url) => body) answers URLs matching (a
 // RegExp or a prefix); status(match, why) fails them; limit(match, {reset, remaining, limit, retry}) answers 429 with
 // adsb.lol's rate-limit headers (fw_net_status / fw_net_header); serve(match, body, head) adds headers to an answer;
-// hang(match) never answers (the device times out). asked = every URL read, in order; unknown URLs fail "not found".
+// hang(match) never answers (the device times out). asked = every URL read, in order (auth = each one's Authorization,
+// "" = none: core/net.h auth); unknown URLs fail "not found".
 // Never the real internet.
 export class FakeWeb {
-  constructor(t) { this.t = t; this.rules = []; this.asked = []; }
+  constructor(t) { this.t = t; this.rules = []; this.asked = []; this.auth = []; }
   rule(match, r) { this.rules.unshift({ match, ...r }); return this; }
   serve(match, body, head) { return this.rule(match, { body, head }); }
   limit(match, { reset = 3600, remaining = 0, limit = 500, retry } = {}) {
@@ -171,8 +172,8 @@ export class FakeWeb {
   flush() {
     const m = this.t.b.m;
     if (!m?._fw_net_gets) return;
-    for (const { id, url } of JSON.parse(m.UTF8ToString(m._fw_net_gets()) || '[]')) {
-      this.asked.push(url);
+    for (const { id, url, auth } of JSON.parse(m.UTF8ToString(m._fw_net_gets()) || '[]')) {
+      this.asked.push(url), this.auth.push(auth || '');
       const r = this.rules.find((x) => (x.match instanceof RegExp ? x.match.test(url) : url.startsWith(x.match)));
       if (r?.hang) { this.t.log.push(`web: ${url} (no answer)`); continue; }
       if (r && m._fw_net_status) {

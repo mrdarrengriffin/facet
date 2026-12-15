@@ -6,7 +6,8 @@
 //   merged                   JSON list of compact rows: recently merged (yours and the ones you reviewed)
 //   card_text / card_sub     the Home card: "3 need you", "2 open"
 // Adapters: github (the GitHub API, keyless with a username: public repositories; fill() below) and sample
-// (core/github.h's story + merged rows). An optional read-only token (private repositories, more requests) is next.
+// (core/github.h's story + merged rows). With the optional read-only token (core/device.h github_link) every read
+// carries it: private repositories too, 5,000 requests an hour.
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -16,10 +17,31 @@
 #include <map>
 #include <memory>
 #include <string>
+#include "device.h"
 #include "feed.h"
 #include "fw.h"
 #include "github.h"
 #include "net.h"
+
+namespace fw::dev::github_source { void kick(); }  // a round now (below): a new token is used at once
+namespace fw::dev::github_link {
+namespace {
+std::string tok;
+void (*store)(const std::string &) = nullptr;
+uint32_t r = 1;
+}  // namespace
+void configure(const std::string &token) {
+  tok = token, r++;
+  if (store) store(tok);
+  github_source::kick();
+}
+void restore(const std::string &token) { tok = token, r++; }
+void on_store(void (*f)(const std::string &)) { store = f; }
+bool has_token() { return !tok.empty(); }
+std::string token_hint() { return tok.size() < 8 ? std::string(tok.empty() ? "" : "set") : "\xE2\x80\xA6" + tok.substr(tok.size() - 4); }
+std::string auth() { return tok.empty() ? std::string() : "Bearer " + tok; }
+uint32_t rev() { return r; }
+}  // namespace fw::dev::github_link
 
 namespace fw::dev::github_source {
 namespace {
@@ -95,18 +117,23 @@ class Github : public feed::Feed {
               {"mine", false, "[]"}, {"merged", false, "[]"}, {"card_text", false, ""}, {"card_sub", false, ""}}) {}
 
  protected:
-  // The GitHub API, keyless (a username; public repositories only, 60 requests an hour per IP, search 10 a minute).
+  // The GitHub API, keyless (a username; public repositories only, 60 requests an hour per IP, search 10 a minute), or
+  // with the token (github_link: private repositories too, 5,000 an hour, search 30 a minute).
   // A refresh every REFRESH_MS: four searches (review requested, assigned, authored open, authored merged), then per
   // open pull request shown its details (head sha, size), checks and (yours) reviews, only when its updated_at moved
   // or its checks were still running. One read at a time (a queue); a 403 / 429 holds everything until the reset.
   void fill() override {
     const std::string user = cfg()["user"] | "";
-    if (user != user_) user_ = user, reset();
+    if (user != user_ || github_link::rev() != key_rev_) user_ = user, key_rev_ = github_link::rev(), reset(), hold_until_ = 0;
     if (user_.empty()) { put("needs_line", "Add your GitHub username in this screen's settings"); state(feed::ERROR); return; }
     const uint32_t now = lv_tick_get();
     const bool held = hold_until_ && (int32_t) (hold_until_ - now) > 0;
     if (!held && q_.empty() && !reading_ && (!started_ || lv_tick_elaps(started_) >= REFRESH_MS)) begin();
-    if (!have_) { state(held || !err_.empty() ? feed::ERROR : feed::LOADING); return; }
+    if (!have_) {
+      if (err_ == REFUSED) put("needs_line", "GitHub refused the token: set a new one in the editor");
+      state(held || !err_.empty() ? feed::ERROR : feed::LOADING);
+      return;
+    }
     publish();
   }
   void put_lists(const std::vector<fw::gh::PR> &needs, const std::vector<fw::gh::PR> &mine) {
@@ -142,10 +169,11 @@ class Github : public feed::Feed {
   };
   struct Task { std::string url; std::function<void(const std::string &)> got; };
   static constexpr uint32_t REFRESH_MS = 10 * 60 * 1000;
-  static constexpr size_t SHOW = 6;  // pull requests per list that get details
+  static constexpr size_t SHOW = 6;
+  static constexpr const char *REFUSED = "GitHub refused the token";  // pull requests per list that get details
   std::string user_, err_;
   bool have_ = false, reading_ = false;
-  uint32_t started_ = 0, hold_until_ = 0;
+  uint32_t started_ = 0, hold_until_ = 0, key_rev_ = 0;
   std::deque<Task> q_;
   std::vector<std::string> needs_, mine_;  // keys ("owner/repo#n") in the searches' order
   std::vector<Item> merged_;
@@ -172,6 +200,11 @@ class Github : public feed::Feed {
     fw::net::get(q_.front().url, [this](bool ok, const std::string &body, const std::string &why) {
       reading_ = false;
       const fw::net::Head &h = fw::net::head();
+      if (h.status == 401) {  // the token was refused (revoked, expired): say so, try again in 10 minutes or when it changes
+        hold_until_ = (lv_tick_get() + 600000) | 1, err_ = REFUSED, q_.clear(), have_ = false;
+        run();
+        return;
+      }
       if (h.status == 403 || h.status == 429) {  // rate limited: hold until the reset, keep what was shown
         hold_until_ = (lv_tick_get() + (uint32_t) std::max<long>(60, h.reset_s > 0 ? std::min<long>(h.reset_s, 3600) : 600) * 1000) | 1;
         err_ = "rate limited", q_.clear();
@@ -184,7 +217,7 @@ class Github : public feed::Feed {
       if (ok) t.got(body), err_.clear();
       else err_ = why.empty() ? "not reached" : why;
       pump();
-    }, 96 * 1024);
+    }, 96 * 1024, github_link::auth());
   }
   void search(const std::string &q, std::function<void(ArduinoJson::JsonArrayConst)> each) {
     ask("https://api.github.com/search/issues?per_page=10&sort=updated&q=" + q, [each](const std::string &body) {
@@ -320,4 +353,5 @@ class Github : public feed::Feed {
 };
 Github F;
 }  // namespace
+void kick() { F.run(); }
 }  // namespace fw::dev::github_source

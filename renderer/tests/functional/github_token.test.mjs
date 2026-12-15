@@ -1,0 +1,50 @@
+// The GitHub screen's optional token (core/device.h github_link, action github.connect): every read of the feed carries
+// it as its Authorization once set (core/net.h auth), none without it; a refused token says so; "" removes it. The
+// fake web (tools/lib/fakeha.mjs FakeWeb): never the real GitHub.
+const GH = /^https:\/\/api\.github\.com\//;
+const TOKEN = 'github_pat_test0000abcd';
+const act = (t, a) => { const r = JSON.parse(t.b.spec('act', a) || '{}'); t.b.tick(4); return r; };
+const empty = { total_count: 0, items: [] };
+async function open(t) { t.web.serve(GH, empty); await t.mount('spec', { screen: 'github', source: 'github', user: 'octo' }); t.wait(2000); return t; }
+const since = (t, n) => t.web.auth.slice(n);
+
+export default {
+  id: 'github_token', family: 'device', about: 'The GitHub feed sends the optional token with its reads, and only then.',
+  tests: [
+    { name: 'no token: the reads go without an Authorization', async run(t) {
+      await open(t);
+      t.ok(t.web.asked.some((u) => GH.test(u)), 'the feed read GitHub');
+      t.eq(t.web.auth.filter(Boolean).length, 0, 'no Authorization on any read');
+    } },
+    { name: 'a token set: the feed starts over and every read carries it; "" removes it', async run(t) {
+      await open(t);
+      let n = t.web.auth.length;
+      const r = act(t, { do: 'github.connect', token: TOKEN });
+      t.ok(r.ok, `github.connect: ${r.why}`);
+      t.wait(2000);
+      const withTok = since(t, n);
+      t.ok(withTok.length > 0, 'read again at once (not after the 10-minute round)');
+      t.ok(withTok.every((a) => a === `Bearer ${TOKEN}`), `every read: Bearer <token> (${[...new Set(withTok)].map((a) => a.slice(0, 12)).join(', ')})`);
+      n = t.web.auth.length;
+      act(t, { do: 'github.connect', token: '' }); t.wait(2000);
+      t.ok(since(t, n).length > 0 && since(t, n).every((a) => a === ''), 'removed: reads go without it again');
+    } },
+    { name: 'a token GitHub refuses (401): the screen says so, no rate-limit loop', async run(t) {
+      await open(t);
+      t.web.rule(GH, { why: 'the site answered 401', status: 401 });
+      const n = t.web.asked.length;
+      act(t, { do: 'github.connect', token: TOKEN });
+      t.wait(3000);
+      t.ok(t.texts().some((s) => s.includes('refused the token')), `the screen says GitHub refused the token (${t.texts().join(' / ')})`);
+      t.eq(t.web.asked.length - n, 1, 'one read, then it waits');
+    } },
+    { name: 'a bad token is refused by the action check, never stored', async run(t) {
+      await open(t);
+      const r = act(t, { do: 'github.connect', token: 'not a token"' });
+      t.ok(!r.ok, 'refused');
+      const n = t.web.auth.length;
+      t.wait(2000);
+      t.eq(since(t, n).filter(Boolean).length, 0, 'still no Authorization');
+    } },
+  ],
+};
