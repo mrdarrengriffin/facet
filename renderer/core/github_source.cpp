@@ -131,6 +131,7 @@ class Github : public feed::Feed {
     if (!held && q_.empty() && !reading_ && (!started_ || lv_tick_elaps(started_) >= REFRESH_MS)) begin();
     if (!have_) {
       if (err_ == REFUSED) put("needs_line", "GitHub refused the token: set a new one in the editor");
+      else if (!err_.empty()) put("needs_line", "Couldn't read GitHub: " + err_);
       state(held || !err_.empty() ? feed::ERROR : feed::LOADING);
       return;
     }
@@ -172,7 +173,7 @@ class Github : public feed::Feed {
   static constexpr size_t SHOW = 6;
   static constexpr const char *REFUSED = "GitHub refused the token";  // pull requests per list that get details
   std::string user_, err_;
-  bool have_ = false, reading_ = false;
+  bool have_ = false, reading_ = false, got_ = false;  // got_: a search answered this round
   uint32_t started_ = 0, hold_until_ = 0, key_rev_ = 0, gen_ = 0, read_id_ = 0;  // gen_: moves on reset (a read open then is dropped)
   std::deque<Task> q_;
   std::vector<std::string> needs_, mine_;  // keys ("owner/repo#n") in the searches' order
@@ -198,7 +199,10 @@ class Github : public feed::Feed {
   }
   void ask(const std::string &url, std::function<void(const std::string &)> got) { q_.push_back({url, std::move(got)}); pump(); }
   void pump() {
-    if (reading_ || q_.empty()) { if (!reading_ && q_.empty() && started_) have_ = true, run(); return; }
+    if (reading_ || q_.empty()) {
+      if (!reading_ && q_.empty() && started_) have_ = have_ || got_, run();  // nothing read this round: the error shows
+      return;
+    }
     reading_ = true;
     read_id_ = fw::net::get(q_.front().url, [this, g = gen_](bool ok, const std::string &body, const std::string &why) {
       reading_ = false;
@@ -221,16 +225,19 @@ class Github : public feed::Feed {
       if (ok) t.got(body), err_.clear();
       else err_ = why.empty() ? "not reached" : why;
       pump();
-    }, 96 * 1024, github_link::auth());
+    }, fw::net::MAX_BODY, github_link::auth());
   }
-  void search(const std::string &q, std::function<void(ArduinoJson::JsonArrayConst)> each) {
-    ask("https://api.github.com/search/issues?per_page=10&sort=updated&q=" + q, [each](const std::string &body) {
+  // per: items asked for (a search answer carries each pull request's whole description: with private repositories a
+  // page of 10 went past the read's limit, so only what the screen shows is asked for)
+  void search(const std::string &q, int per, std::function<void(ArduinoJson::JsonArrayConst)> each) {
+    ask("https://api.github.com/search/issues?per_page=" + std::to_string(per) + "&sort=updated&q=" + q, [this, each](const std::string &body) {
       ArduinoJson::JsonDocument f;
       ArduinoJson::JsonObject it = f["items"].add<ArduinoJson::JsonObject>();
       for (const char *k : {"number", "title", "draft", "created_at", "updated_at", "repository_url"}) it[k] = true;
       it["pull_request"]["merged_at"] = true;
       ArduinoJson::JsonDocument d;
-      if (deserializeJson(d, body, ArduinoJson::DeserializationOption::Filter(f))) return;
+      if (deserializeJson(d, body, ArduinoJson::DeserializationOption::Filter(f))) { err_ = "its answer could not be read"; return; }
+      got_ = true;
       each(d["items"].as<ArduinoJson::JsonArrayConst>());
     });
   }
@@ -248,23 +255,23 @@ class Github : public feed::Feed {
     return it.repo + "#" + std::to_string(it.n);
   }
   void begin() {
-    started_ = lv_tick_get() | 1;
+    started_ = lv_tick_get() | 1, got_ = false;
     auto nv = std::make_shared<std::vector<std::string>>(), mv = std::make_shared<std::vector<std::string>>();
     auto rs = std::make_shared<std::map<std::string, std::string>>();
     const std::string u = user_;
-    search("is:pr+is:open+archived:false+review-requested:" + u, [this, nv, rs](ArduinoJson::JsonArrayConst a) {
+    search("is:pr+is:open+archived:false+review-requested:" + u, SHOW, [this, nv, rs](ArduinoJson::JsonArrayConst a) {
       for (ArduinoJson::JsonObjectConst x : a) { const std::string k = take(x); nv->push_back(k), (*rs)[k] = "review"; }
     });
-    search("is:pr+is:open+archived:false+assignee:" + u, [this, nv, rs](ArduinoJson::JsonArrayConst a) {
+    search("is:pr+is:open+archived:false+assignee:" + u, SHOW, [this, nv, rs](ArduinoJson::JsonArrayConst a) {
       for (ArduinoJson::JsonObjectConst x : a) {
         const std::string k = take(x);
         if (rs->count(k)) (*rs)[k] = "both"; else nv->push_back(k), (*rs)[k] = "assigned";
       }
     });
-    search("is:pr+is:open+archived:false+author:" + u, [this, mv](ArduinoJson::JsonArrayConst a) {
+    search("is:pr+is:open+archived:false+author:" + u, SHOW, [this, mv](ArduinoJson::JsonArrayConst a) {
       for (ArduinoJson::JsonObjectConst x : a) mv->push_back(take(x));
     });
-    search("is:pr+is:merged+author:" + u, [this, nv, mv, rs](ArduinoJson::JsonArrayConst a) {
+    search("is:pr+is:merged+author:" + u, 3, [this, nv, mv, rs](ArduinoJson::JsonArrayConst a) {
       merged_.clear();
       for (ArduinoJson::JsonObjectConst x : a) {
         if (merged_.size() >= 3) break;

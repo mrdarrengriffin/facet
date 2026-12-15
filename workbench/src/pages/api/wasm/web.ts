@@ -6,7 +6,7 @@ export const prerender = false;
 const READS = [
   /^https:\/\/api\.adsb\.lol\/v2\/point\/-?\d{1,2}(\.\d+)?\/-?\d{1,3}(\.\d+)?\/\d{1,3}$/,  // the flights feed (core/flights_source.cpp)
   /^https:\/\/api\.open-meteo\.com\/v1\/forecast\?latitude=-?\d{1,2}\.\d{2}&longitude=-?\d{1,3}\.\d{2}&[a-z0-9_=,&]+$/,  // the weather feed (core/weather_source.cpp)
-  /^https:\/\/api\.github\.com\/search\/issues\?per_page=10&sort=updated&q=[A-Za-z0-9:+_.-]+$/,  // the GitHub feed's searches (core/github_source.cpp)
+  /^https:\/\/api\.github\.com\/search\/issues\?per_page=\d{1,2}&sort=updated&q=[A-Za-z0-9:+_.-]+$/,  // the GitHub feed's searches (core/github_source.cpp)
   /^https:\/\/api\.github\.com\/repos\/[\w.-]+\/[\w.-]+\/pulls\/\d+(\/reviews\?per_page=50)?$/,  // a pull request, its reviews
   /^https:\/\/api\.github\.com\/repos\/[\w.-]+\/[\w.-]+\/commits\/[0-9a-f]{40}\/check-runs\?per_page=20$/,  // its checks
 ];

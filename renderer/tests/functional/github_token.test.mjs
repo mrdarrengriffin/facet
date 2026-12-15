@@ -49,6 +49,12 @@ export default {
       t.ok(since(t, n).some((a) => a === `Bearer ${TOKEN}`), 'the new round read with the token');
       t.ok(t.texts().some((s) => s === 'need you'), 'the screen is still there');
     } },
+    { name: 'nothing read (an answer past the limit): the screen says why, not an empty list', async run(t) {
+      t.web.serve(GH, JSON.stringify({ total_count: 1, items: [{ number: 1, title: 'x', body: 'y'.repeat(140 * 1024) }] }));
+      await t.mount('spec', { screen: 'github', source: 'github', user: 'octo' }); t.wait(2000);
+      t.ok(t.texts().some((s) => s.startsWith("Couldn't read GitHub")), `says it couldn't read GitHub (${t.texts().join(' / ').slice(0, 200)})`);
+      t.ok(t.web.asked.every((u) => !/per_page=10&/.test(u)), 'asks only for what it shows (no page of 10)');
+    } },
     { name: 'a bad token is refused by the action check, never stored', async run(t) {
       await open(t);
       const r = act(t, { do: 'github.connect', token: 'not a token"' });
