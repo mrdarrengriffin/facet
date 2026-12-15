@@ -128,7 +128,8 @@ class Github : public feed::Feed {
     if (user_.empty()) { put("needs_line", "Add your GitHub username in this screen's settings"); state(feed::ERROR); return; }
     const uint32_t now = lv_tick_get();
     const bool held = hold_until_ && (int32_t) (hold_until_ - now) > 0;
-    if (!held && q_.empty() && !reading_ && (!started_ || lv_tick_elaps(started_) >= REFRESH_MS)) begin();
+    const uint32_t every = have_ ? REFRESH_MS : RETRY_MS;  // nothing read yet: try again soon, not in 10 minutes
+    if (!held && q_.empty() && !reading_ && (!started_ || lv_tick_elaps(started_) >= every)) begin();
     if (!have_) {
       if (err_ == REFUSED) put("needs_line", "GitHub refused the token: set a new one in the editor");
       else if (!err_.empty()) put("needs_line", "Couldn't read GitHub: " + err_);
@@ -169,7 +170,7 @@ class Github : public feed::Feed {
     std::vector<std::pair<std::string, std::string>> checks;  // name, pass | fail | pending | skipped
   };
   struct Task { std::string url; std::function<void(const std::string &)> got; };
-  static constexpr uint32_t REFRESH_MS = 10 * 60 * 1000;
+  static constexpr uint32_t REFRESH_MS = 10 * 60 * 1000, RETRY_MS = 60 * 1000;
   static constexpr size_t SHOW = 6;
   static constexpr const char *REFUSED = "GitHub refused the token";  // pull requests per list that get details
   std::string user_, err_;

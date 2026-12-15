@@ -2861,6 +2861,7 @@ inline void setup() {
 #endif
   fw::dev::keep_floor((size_t) FW_KEEP_FLOOR_KB * 1024);  // ... and only while this much PSRAM stays free (#185)
   halink::setup();    // the panel's own Home Assistant link: its address + token (NVS), its reads (esp_http_client)
+  netread::setup();   // web reads for the feeds' direct sources (fw_net.h): before the first screen, whose feeds read at once
   fw::spec::load();
   for (const auto &x : fw::spec::S().log) ESP_LOGW("facet_wb", "spec boot: %s", x.c_str());
   S.pref = esphome::global_preferences->make_preference<Saved>(0xFAC37B01u, true);
@@ -2900,7 +2901,6 @@ inline void setup() {
   fw::ha::on_ask(ha_ask);
   fw::spec::want_all();  // every entity the deck's specs bind (the overrides were loaded before the first show)
   images::setup();       // Image URLs: the panel's own download + decode (fw_images.h)
-  netread::setup();      // web reads for the feeds' direct sources (fw_net.h)
   // the idle art's screen-size picture slots are made while it shows, not here (img_scale.h Slots, #185)
   images::arena_setup();  // the pictures' own memory, while the PSRAM is still whole (fw_images.h)
   fw::dev::on_look([] {  // theme / accent / the sun: draw the page again in the new look (+ the probation chip)

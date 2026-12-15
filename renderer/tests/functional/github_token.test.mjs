@@ -55,6 +55,15 @@ export default {
       t.ok(t.texts().some((s) => s.startsWith("Couldn't read GitHub")), `says it couldn't read GitHub (${t.texts().join(' / ').slice(0, 200)})`);
       t.ok(t.web.asked.every((u) => !/per_page=10&/.test(u)), 'asks only for what it shows (no page of 10)');
     } },
+    { name: 'a round that read nothing (no web yet at boot) is tried again within minutes, not after 10', async run(t) {
+      t.web.status(GH, 'no web access on this build');
+      await t.mount('spec', { screen: 'github', source: 'github', user: 'octo' }); t.wait(2000);
+      t.web.serve(GH, empty);
+      const n = t.web.asked.length;
+      t.wait(3 * 60000);
+      t.ok(t.web.asked.length > n, 'read again');
+      t.ok(!t.texts().some((s) => s.startsWith("Couldn't read GitHub")), 'and the error went');
+    } },
     { name: 'a bad token is refused by the action check, never stored', async run(t) {
       await open(t);
       const r = act(t, { do: 'github.connect', token: 'not a token"' });
