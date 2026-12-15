@@ -148,7 +148,7 @@ class Github : public feed::Feed {
     if (!reading_ && q_.empty()) started_ = 0, run();  // a round already reading: that one is the refresh
     return true;
   }
-  bool refreshing() const override { return reading_ || !q_.empty(); }
+  bool refreshing() const override { return (reading_ || !q_.empty()) && !listed_; }  // until the lists are in
   void put_lists(const std::vector<fw::gh::PR> &needs, const std::vector<fw::gh::PR> &mine, Totals tot = {}) {
     int rev = 0, asg = 0, fail = 0;
     for (const auto &p : needs) rev += !is(p.reason, "assigned"), asg += is(p.reason, "assigned"), fail += is(p.ci, "fail");
@@ -183,13 +183,14 @@ class Github : public feed::Feed {
     std::vector<std::pair<std::string, std::string>> checks;  // name, pass | fail | pending | skipped
   };
   struct Task { std::string url; std::function<void(const std::string &)> got; };
-  static constexpr uint32_t REFRESH_MS = 10 * 60 * 1000, RETRY_MS = 60 * 1000;
+  static constexpr uint32_t REFRESH_MS = 10 * 60 * 1000, RETRY_MS = 20 * 1000;
   static constexpr size_t SHOW = 6;
   static constexpr const char *REFUSED = "GitHub refused the token";  // pull requests per list that get details
   std::string user_, err_;
+  lv_timer_t *retry_ = nullptr;  // the one retry after a round with a failed read
   int total_ = 0;   // the last search's total_count
   Totals tot_;      // this round's totals (committed with the lists)
-  bool have_ = false, reading_ = false, got_ = false, missed_ = false;  // missed_: a read failed this round  // got_: a search answered this round
+  bool have_ = false, reading_ = false, got_ = false, missed_ = false, listed_ = false;  // listed_: this round's searches are in  // missed_: a read failed this round  // got_: a search answered this round
   uint32_t started_ = 0, hold_until_ = 0, key_rev_ = 0, gen_ = 0, read_id_ = 0;  // gen_: moves on reset (a read open then is dropped)
   std::deque<Task> q_;
   std::vector<std::string> needs_, mine_;  // keys ("owner/repo#n") in the searches' order
@@ -216,7 +217,16 @@ class Github : public feed::Feed {
   void ask(const std::string &url, std::function<void(const std::string &)> got) { q_.push_back({url, std::move(got)}); pump(); }
   void pump() {
     if (reading_ || q_.empty()) {
-      if (!reading_ && q_.empty() && started_) have_ = have_ || got_, run();  // nothing read this round: the error shows
+      if (!reading_ && q_.empty() && started_) {
+        // a round with a failed read (no Wi-Fi yet at boot) never shows its half as the truth: what was shown stays (or
+        // loading / the error), and it is tried again in RETRY_MS on its own timer, not at the feed's next 2-minute tick
+        have_ = have_ || (got_ && !missed_);
+        if (missed_ && !retry_) retry_ = lv_timer_create([](lv_timer_t *t) {
+            Github *g = (Github *) lv_timer_get_user_data(t);
+            lv_timer_delete(t), g->retry_ = nullptr, g->run();
+          }, RETRY_MS, this);
+        run();
+      }
       return;
     }
     reading_ = true;
@@ -238,7 +248,10 @@ class Github : public feed::Feed {
       }
       Task t = std::move(q_.front());
       q_.pop_front();
-      if (ok) t.got(body), err_.clear();
+      if (ok) {
+        t.got(body), err_.clear();
+        if (listed_ && have_) run();  // a row's details: shown as they arrive, not at the end of the round
+      }
       else err_ = why.empty() ? "not reached" : why, missed_ = true;
       pump();
     }, fw::net::MAX_BODY, github_link::auth());
@@ -272,7 +285,7 @@ class Github : public feed::Feed {
     return it.repo + "#" + std::to_string(it.n);
   }
   void begin() {
-    started_ = lv_tick_get() | 1, got_ = false, missed_ = false;
+    started_ = lv_tick_get() | 1, got_ = false, missed_ = false, listed_ = false;
     auto nv = std::make_shared<std::vector<std::string>>(), mv = std::make_shared<std::vector<std::string>>();
     auto rs = std::make_shared<std::map<std::string, std::string>>();
     const std::string u = user_;
@@ -293,7 +306,6 @@ class Github : public feed::Feed {
       for (ArduinoJson::JsonObjectConst x : a) mv->push_back(take(x));
     });
     search("is:pr+is:merged+author:" + u, 3, [this, nv, mv, rs, tt](ArduinoJson::JsonArrayConst a) {
-      tot_ = *tt;
       merged_.clear();
       for (ArduinoJson::JsonObjectConst x : a) {
         if (merged_.size() >= 3) break;
@@ -302,9 +314,12 @@ class Github : public feed::Feed {
         m.age_h = hours_since(x["pull_request"]["merged_at"] | (x["updated_at"] | ""));
         merged_.push_back(m);
       }
-      needs_ = *nv, mine_ = *mv;
+      if (missed_) return;  // a search failed: the lists shown stay as they were (the retry reads them again)
+      needs_ = *nv, mine_ = *mv, tot_ = *tt;
       for (auto &kv : *rs) items_[kv.first].reason = kv.second;
       details(needs_, false), details(mine_, true);
+      listed_ = true, have_ = true;  // the lists are in: show them now; each row's details (checks, reviews) fill in as they come
+      run();
     });
   }
   void details(const std::vector<std::string> &keys, bool mine) {

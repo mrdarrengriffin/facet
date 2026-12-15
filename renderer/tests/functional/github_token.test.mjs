@@ -81,6 +81,14 @@ export default {
       await t.mount('spec', { screen: 'github', source: 'github', user: 'octo' }); t.wait(2000);
       t.ok(t.texts().includes('8'), `needs: 8 (${t.texts().slice(0, 8).join(' / ')})`);
     } },
+    { name: 'the lists show once the searches are in, before each row\'s details answer', async run(t) {
+      const it = { number: 5, title: 'Row before details', draft: false, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z', repository_url: 'https://api.github.com/repos/o/r' };
+      t.web.serve(GH, empty);
+      t.web.serve(/review-requested/, { total_count: 1, items: [it] });
+      t.web.hang(/\/pulls\//);
+      await t.mount('spec', { screen: 'github', source: 'github', user: 'octo' }); t.wait(2000);
+      t.ok(t.texts().some((x) => x.includes('Row before details')), `the row shows while its details are out (${t.texts().slice(0, 8).join(' / ')})`);
+    } },
     { name: 'a bad token is refused by the action check, never stored', async run(t) {
       await open(t);
       const r = act(t, { do: 'github.connect', token: 'not a token"' });
