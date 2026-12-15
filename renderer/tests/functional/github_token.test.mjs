@@ -73,6 +73,14 @@ export default {
       t.wait(3 * 60000);
       t.ok(t.web.asked.filter((u) => /review-requested/.test(u)).length > n, 'the failed search was read again');
     } },
+    { name: 'counts are GitHub\'s totals, not the rows shown (9 open, 6 rows)', async run(t) {
+      const items = (n, repo) => Array.from({ length: n }, (_, i) => ({ number: i + 1, title: `PR ${i + 1}`, draft: false, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z', repository_url: `https://api.github.com/repos/o/${repo}` }));
+      t.web.serve(GH, empty);
+      t.web.serve(/author:octo/, { total_count: 9, items: items(6, 'mine') });
+      t.web.serve(/review-requested/, { total_count: 8, items: items(6, 'rev') });
+      await t.mount('spec', { screen: 'github', source: 'github', user: 'octo' }); t.wait(2000);
+      t.ok(t.texts().includes('8'), `needs: 8 (${t.texts().slice(0, 8).join(' / ')})`);
+    } },
     { name: 'a bad token is refused by the action check, never stored', async run(t) {
       await open(t);
       const r = act(t, { do: 'github.connect', token: 'not a token"' });

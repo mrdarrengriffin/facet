@@ -109,6 +109,8 @@ std::string join(std::vector<std::string> v) {
 }
 std::string n_of(int n, const char *one, const char *many) { return n ? std::to_string(n) + " " + (n == 1 ? one : many) : ""; }
 
+struct Totals { int rev = -1, asg = -1, mine = -1; };  // a round's search totals (-1 = not read)
+
 class Github : public feed::Feed {
  public:
   Github()
@@ -138,20 +140,23 @@ class Github : public feed::Feed {
     }
     publish();
   }
-  void put_lists(const std::vector<fw::gh::PR> &needs, const std::vector<fw::gh::PR> &mine) {
+  // the counts: GitHub's totals when read (rev / asg / mine >= 0; the lists hold the first SHOW only), else the lists'
+  void put_lists(const std::vector<fw::gh::PR> &needs, const std::vector<fw::gh::PR> &mine, Totals tot = {}) {
     int rev = 0, asg = 0, fail = 0;
     for (const auto &p : needs) rev += !is(p.reason, "assigned"), asg += is(p.reason, "assigned"), fail += is(p.ci, "fail");
+    if (tot.rev >= 0) rev = std::max(rev, tot.rev), asg = std::max(asg, tot.asg);
+    const size_t nn = std::max(needs.size(), (size_t) (rev + asg)), mn = tot.mine >= 0 ? std::max(mine.size(), (size_t) tot.mine) : mine.size();
     int ok = 0, ch = 0, dr = 0, mf = 0;
     for (const auto &p : mine) ok += is(p.review, "approved"), ch += is(p.review, "changes"), dr += p.draft, mf += is(p.ci, "fail");
     state(feed::OK);
-    put("needs_n", std::to_string(needs.size()));
+    put("needs_n", std::to_string(nn));
     put("needs_line", join({n_of(rev, "review", "reviews"), n_of(asg, "assigned", "assigned"), n_of(fail, "failing", "failing")}));
-    put("mine_n", std::to_string(mine.size()));
+    put("mine_n", std::to_string(mn));
     put("mine_line", join({n_of(ok, "approved", "approved"), n_of(ch, "with changes asked", "with changes asked"), n_of(dr, "draft", "drafts"), n_of(mf, "failing", "failing")}));
     put("needs", rows(needs, false));
     put("mine", rows(mine, true));
-    put("card_text", std::to_string(needs.size()) + " need you");
-    put("card_sub", std::to_string(mine.size()) + " open");
+    put("card_text", std::to_string(nn) + " need you");
+    put("card_sub", std::to_string(mn) + " open");
   }
   void sample() override {
     const fw::gh::Data d = fw::gh::sample();
@@ -174,6 +179,8 @@ class Github : public feed::Feed {
   static constexpr size_t SHOW = 6;
   static constexpr const char *REFUSED = "GitHub refused the token";  // pull requests per list that get details
   std::string user_, err_;
+  int total_ = 0;   // the last search's total_count
+  Totals tot_;      // this round's totals (committed with the lists)
   bool have_ = false, reading_ = false, got_ = false, missed_ = false;  // missed_: a read failed this round  // got_: a search answered this round
   uint32_t started_ = 0, hold_until_ = 0, key_rev_ = 0, gen_ = 0, read_id_ = 0;  // gen_: moves on reset (a read open then is dropped)
   std::deque<Task> q_;
@@ -184,7 +191,7 @@ class Github : public feed::Feed {
 
   void reset() {  // a read still open is cancelled (its answer is never handled) so the new round starts at once
     if (reading_) fw::net::cancel(read_id_), reading_ = false;
-    gen_++, q_.clear(), items_.clear(), needs_.clear(), mine_.clear(), merged_.clear(), have_ = false, started_ = 0, err_.clear();
+    gen_++, tot_ = {}, q_.clear(), items_.clear(), needs_.clear(), mine_.clear(), merged_.clear(), have_ = false, started_ = 0, err_.clear();
   }
   static time_t iso(const char *s) {  // "2026-12-14T21:03:00Z" -> UTC seconds (no timegm on every libc)
     int y, mo, d, h, mi, se;
@@ -236,9 +243,10 @@ class Github : public feed::Feed {
       ArduinoJson::JsonObject it = f["items"].add<ArduinoJson::JsonObject>();
       for (const char *k : {"number", "title", "draft", "created_at", "updated_at", "repository_url"}) it[k] = true;
       it["pull_request"]["merged_at"] = true;
+      f["total_count"] = true;
       ArduinoJson::JsonDocument d;
       if (deserializeJson(d, body, ArduinoJson::DeserializationOption::Filter(f))) { err_ = "its answer could not be read"; return; }
-      got_ = true;
+      got_ = true, total_ = d["total_count"] | (int) d["items"].size();
       each(d["items"].as<ArduinoJson::JsonArrayConst>());
     });
   }
@@ -260,19 +268,24 @@ class Github : public feed::Feed {
     auto nv = std::make_shared<std::vector<std::string>>(), mv = std::make_shared<std::vector<std::string>>();
     auto rs = std::make_shared<std::map<std::string, std::string>>();
     const std::string u = user_;
-    search("is:pr+is:open+archived:false+review-requested:" + u, SHOW, [this, nv, rs](ArduinoJson::JsonArrayConst a) {
+    auto tt = std::make_shared<Totals>();
+    search("is:pr+is:open+archived:false+review-requested:" + u, SHOW, [this, nv, rs, tt](ArduinoJson::JsonArrayConst a) {
+      tt->rev = total_;
       for (ArduinoJson::JsonObjectConst x : a) { const std::string k = take(x); nv->push_back(k), (*rs)[k] = "review"; }
     });
-    search("is:pr+is:open+archived:false+assignee:" + u, SHOW, [this, nv, rs](ArduinoJson::JsonArrayConst a) {
+    search("is:pr+is:open+archived:false+assignee:" + u, SHOW, [this, nv, rs, tt](ArduinoJson::JsonArrayConst a) {
+      tt->asg = total_;
       for (ArduinoJson::JsonObjectConst x : a) {
         const std::string k = take(x);
-        if (rs->count(k)) (*rs)[k] = "both"; else nv->push_back(k), (*rs)[k] = "assigned";
+        if (rs->count(k)) (*rs)[k] = "both", tt->asg--; else nv->push_back(k), (*rs)[k] = "assigned";  // counted once
       }
     });
-    search("is:pr+is:open+archived:false+author:" + u, SHOW, [this, mv](ArduinoJson::JsonArrayConst a) {
+    search("is:pr+is:open+archived:false+author:" + u, SHOW, [this, mv, tt](ArduinoJson::JsonArrayConst a) {
+      tt->mine = total_;
       for (ArduinoJson::JsonObjectConst x : a) mv->push_back(take(x));
     });
-    search("is:pr+is:merged+author:" + u, 3, [this, nv, mv, rs](ArduinoJson::JsonArrayConst a) {
+    search("is:pr+is:merged+author:" + u, 3, [this, nv, mv, rs, tt](ArduinoJson::JsonArrayConst a) {
+      tot_ = *tt;
       merged_.clear();
       for (ArduinoJson::JsonObjectConst x : a) {
         if (merged_.size() >= 3) break;
@@ -350,7 +363,7 @@ class Github : public feed::Feed {
     };
     for (const auto &k : needs_) nd.push_back(pr(k));
     for (const auto &k : mine_) mn.push_back(pr(k));
-    put_lists(nd, mn);
+    put_lists(nd, mn, tot_);
     ArduinoJson::JsonDocument m;
     ArduinoJson::JsonArray ma = m.to<ArduinoJson::JsonArray>();
     for (const Item &x : merged_) {
