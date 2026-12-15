@@ -85,6 +85,7 @@ inline void read(const std::string &url, const std::string &auth, const std::str
     if (esp_http_client_open(h, hop ? 0 : (int) body.size()) != ESP_OK) { r.why = late() ? "timeout (10 s)" : "couldn't reach the site"; goto out; }
     if (!hop && !body.empty() && esp_http_client_write(h, body.data(), (int) body.size()) != (int) body.size()) { r.why = "the request broke off"; goto out; }
     len = esp_http_client_fetch_headers(h);
+    if (esp_http_client_is_chunked_response(h)) len = -1;  // chunked (GitHub's GraphQL): no length; 0 here read as "broke off"
     status = esp_http_client_get_status_code(h);
     r.status = status;
     low = std::min(low, heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
