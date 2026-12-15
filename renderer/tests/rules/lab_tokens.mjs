@@ -5,7 +5,7 @@
 // on the case's module, on a 480 x 360 stage of its own with the props below (the tokens show on those parts).
 // parts whose whole look is a type style + a colour (no size of their own): nothing to tune, the check passes them
 // (Title, Text: its box is its type's line boxes, the Header's text)
-const TEXT_ONLY = new Set(['title', 'text', 'media_art']);  // media_art: a picture alone (no size token of its own)
+const TEXT_ONLY = new Set(['title', 'text', 'media_art', 'boot_logo']);  // media_art: a picture alone (no size token of its own); boot_logo: scaled by its wordmark's type alone
 import { serveDemoArt } from '../../tools/demo_art.mjs';  // pictures: the docs' demo art (Media art)
 const CARD = ['layout:card-pad', 'radius:card', 'stroke:hair'];   // must repaint the Card
 const PAGE = ['layout:inset', 'layout:gutter', 'layout:top', 'layout:header-gap', 'squeeze'];  // page only

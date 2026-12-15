@@ -161,6 +161,15 @@ Today's cost so far, the price you're on and today's half-hours.</p>
 Which bins go out next and when, from Waste Collection Schedule, with the collections after it.</p>
 </td>
 </tr>
+<tr>
+<td width="50%" valign="top">
+<a href="https://mrdarrengriffin.github.io/facet/screens/github/"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/screen-github-dark.png"><img alt="GitHub screen" src=".github/assets/screen-github-light.png" width="200"></picture></a>
+<p><a href="https://mrdarrengriffin.github.io/facet/screens/github/"><b>GitHub</b></a><br>
+The pull requests that need you and your own, with their checks, and what merged lately. Tap one for its details.</p>
+</td>
+<td width="50%" valign="top">
+</td>
+</tr>
 </table>
 
 ### On every panel

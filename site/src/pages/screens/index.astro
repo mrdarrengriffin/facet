@@ -41,7 +41,7 @@ const WIP = flags.wip as { id: string; label: string; about: string; pictures: {
                 <span class="shot__viewport">
                   <Shot id={s.id} kind="half" alt="" />
                 </span>
-                <span class="shot__name">{s.name}{s.channel !== 'stable' && ' '}<ChannelBadge channel={s.channel} of={s.id} />{s.status === 'wip' && <span class="badge" title={STATUS.wip.hint}>WIP</span>}</span>
+                <span class="shot__name">{s.name}{s.channel !== 'stable' && ' '}<ChannelBadge channel={s.channel} of={s.id} />{s.status === 'wip' && ' '}{s.status === 'wip' && <span class="badge" title={STATUS.wip.hint}>WIP</span>}</span>
                 <span class="shot__about">{s.about}</span>
               </a>
             </li>
