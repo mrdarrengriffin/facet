@@ -2,7 +2,7 @@
 // bundle (scripts/editor-device.mjs) swaps this in for ./editor-v1-host. The panel's routes (firmware/fw_device.h):
 // GET /fw/deck, GET /fw/config (the backup), GET|POST /fw/settings, GET /fw/link, GET /fw/entities (the pickers, through the panel's own Home
 // Assistant link), GET /fw/ha?want= (live values for the previews), POST /fw/spec {kind: deck | revert}, POST /fw/act
-// {do: ha.connect}.
+// {do: ha.connect}; the GitHub screen's token: {do: github.connect}.
 import type { HaBridge } from './engine';
 import type { V1Host, PanelState, SaveOut, Entities, Index, Row } from './editor-v1-host';
 export type * from './editor-v1-host';
@@ -60,6 +60,7 @@ export const host: V1Host = {
       return {
         deck: d.body.deck, settings: s.body?.values ?? {},
         ha: { url: l.body?.url ?? '', hint: l.body?.token ?? '', state: l.body?.state ?? 'off', why: l.body?.why || undefined },
+        github: l.body?.github ?? '',
       };
     } catch { return null; }
   },
@@ -106,7 +107,7 @@ export const host: V1Host = {
     }
     return { state: 'failed', why: 'Home Assistant took too long to answer', rows: [], left: 0 };
   },
-  async save(deck, settings, link): Promise<SaveOut> {
+  async save(deck, settings, link, github): Promise<SaveOut> {
     try {
       const d = await post('/fw/spec', { kind: 'deck', spec: deck });
       if (!d.body?.ok) return d.body?.errors?.length ? { ok: false, errors: d.body.errors } : { ok: false, why: said(d.body, 'The panel did not answer.') };
@@ -117,6 +118,10 @@ export const host: V1Host = {
       if (link) {
         const a = await post('/fw/act', { do: 'ha.connect', url: link.url, token: link.token });
         if (!a.body?.ok) return { ok: false, why: `The rest is saved; Home Assistant's link was not: ${said(a.body, 'no answer')}` };
+      }
+      if (github) {
+        const g = await post('/fw/act', { do: 'github.connect', token: github.token });
+        if (!g.body?.ok) return { ok: false, why: `The rest is saved; the GitHub token was not: ${said(g.body, 'no answer')}` };
       }
       return { ok: true };
     } catch { return { ok: false, why: 'The panel did not answer.' }; }

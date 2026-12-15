@@ -6,8 +6,9 @@ import type { DeviceId, HaBridge } from './engine';
 export type Opt = { id: string; name: string };
 /** the Home Assistant link: off (no address + token), set, checking, linked, failed; hint = the token's last four */
 export type HaLink = { url: string; hint: string; state: string; why?: string };
-/** what the panel runs: its deck (fw_spec deck v2), its settings' values, its Home Assistant link */
-export type PanelState = { deck: { rev: number; start: string; pages: any[] }; settings: Record<string, unknown>; ha: HaLink };
+/** what the panel runs: its deck (fw_spec deck v2), its settings' values, its Home Assistant link, the GitHub screen's
+ *  token's last four ("" = none) */
+export type PanelState = { deck: { rev: number; start: string; pages: any[] }; settings: Record<string, unknown>; ha: HaLink; github?: string };
 export type Err = { path: string; code: string; msg: string };
 export type SaveOut = { ok: boolean; errors?: Err[]; why?: string };
 /** the pickers' lists: null = this host has none of its own (the workbench: the fixture) */
@@ -30,8 +31,9 @@ export interface V1Host {
   /** the search index of those domains, read once and searched in the page; null = this host has none of its own (the
    *  workbench: the fixture) */
   index(domains: string[]): Promise<Index | null>;
-  /** Save: the deck, the settings that changed, the Home Assistant link when it changed (token "" = keep the one set) */
-  save(deck: object, settings: Record<string, unknown>, ha: { url: string; token: string } | null): Promise<SaveOut>;
+  /** Save: the deck, the settings that changed, the Home Assistant link when it changed (token "" = keep the one set), the
+   *  GitHub token when it changed (github.connect; "" = remove it) */
+  save(deck: object, settings: Record<string, unknown>, ha: { url: string; token: string } | null, github?: { token: string } | null): Promise<SaveOut>;
   /** Back to factory (kind revert, the deck) */
   factory(): Promise<SaveOut>;
   /** the deck being edited after each change: a panel keeps its live values to the entities it names */

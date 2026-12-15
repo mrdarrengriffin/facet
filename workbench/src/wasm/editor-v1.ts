@@ -34,7 +34,9 @@ type Boot = {
   cards: Record<string, CardDef>; grid_sizes: string; card_max: number;
 };
 /** what the editor holds (and what "the panel" runs, the same shape): the deck's pages in swipe order + the panel's settings */
-type Draft = { pages: Page[]; start: string; settings: Record<string, unknown>; ha: { url: string; token: string; hint?: string; state?: string; why?: string } };
+type Draft = { pages: Page[]; start: string; settings: Record<string, unknown>; ha: { url: string; token: string; hint?: string; state?: string; why?: string };
+  /** the GitHub screen's token (github.connect): token = a new one to send, clear = remove the one set, hint = its last four */
+  github: { token: string; hint?: string; clear?: boolean } };
 
 const boot: Boot = JSON.parse(document.getElementById('v1-boot')!.textContent!);
 /** the entity pickers' lists: the workbench's fixture, or what the panel reads from its Home Assistant link */
@@ -75,12 +77,12 @@ const defaults = () => Object.fromEntries(boot.settings.settings.map((s) => [s.i
 // ---- the factory, the panel, the draft
 /** a fresh panel: one empty Home of your own */
 function factory(): Draft {
-  return { pages: [{ id: 'home', kind: 'home', name: 'Home', cards: [] }], start: 'home', settings: defaults(), ha: { url: '', token: '' } };
+  return { pages: [{ id: 'home', kind: 'home', name: 'Home', cards: [] }], start: 'home', settings: defaults(), ha: { url: '', token: '' }, github: { token: '' } };
 }
 /** what panels run today (specs/deck.json), so the mock starts from a real deck */
 function today(): Draft {
   const pages = boot.deck.pages.filter((p) => own(p) || boot.screens[p.kind]).map((p) => clone(p));
-  return { pages, start: pages.some((p) => p.id === boot.deck.start) ? boot.deck.start : pages[0].id, settings: defaults(), ha: { url: '', token: '' } };
+  return { pages, start: pages.some((p) => p.id === boot.deck.start) ? boot.deck.start : pages[0].id, settings: defaults(), ha: { url: '', token: '' }, github: { token: '' } };
 }
 const panel = { rev: 3, runs: host.panel ? factory() : today(), before: [] as { rev: number; runs: Draft }[] };
 /** what a panel runs, as the editor holds it (the token never: its last four only) */
@@ -101,7 +103,7 @@ function known(d: Draft): Draft {
   return d;
 }
 function fromPanel(st: PanelState): Draft {
-  return { pages: clone(st.deck.pages), start: st.deck.start, settings: { ...defaults(), ...st.settings }, ha: { url: st.ha.url, token: '', hint: st.ha.hint, state: st.ha.state, why: st.ha.why } };
+  return { pages: clone(st.deck.pages), start: st.deck.start, settings: { ...defaults(), ...st.settings }, ha: { url: st.ha.url, token: '', hint: st.ha.hint, state: st.ha.state, why: st.ha.why }, github: { token: '', hint: st.github || undefined } };
 }
 /** the lists a panel reads up front: only the screens' entity params' domains (cards are searched, never listed whole) */
 function listDomains() {
@@ -261,6 +263,7 @@ function changes(a: Draft, b: Draft): Change[] {
   }
   if (a.ha.url !== b.ha.url) out.push({ where: 'Home Assistant', what: 'Address', was: a.ha.url || 'not set', now: b.ha.url || 'not set' });
   if (b.ha.token) out.push({ where: 'Home Assistant', what: 'Token', was: hint(a.ha.token, a.ha.hint), now: hint(b.ha.token) });
+  if (b.github.token || b.github.clear) out.push({ where: 'GitHub', what: 'Token', was: hint(a.github.token, a.github.hint), now: b.github.clear ? 'not set' : hint(b.github.token) });
   for (const s of boot.settings.settings) if (a.settings[s.id] !== b.settings[s.id]) out.push({ where: 'Settings', what: s.label, was: say(s, a.settings[s.id]), now: say(s, b.settings[s.id]) });
   return out;
 }
@@ -1225,7 +1228,7 @@ async function importConfig(f: File) {
   const skipped = pages.filter((p) => !own(p) && !boot.screens[p.kind]).map((p) => p.name || p.kind);
   const set: Record<string, unknown> = { ...defaults() };
   for (const s of boot.settings.settings) if (c.settings && s.id in c.settings) set[s.id] = c.settings[s.id];
-  const d = known({ pages, start: c.deck.start ?? pages[0]?.id ?? 'home', settings: set, ha: draft.ha });
+  const d = known({ pages, start: c.deck.start ?? pages[0]?.id ?? 'home', settings: set, ha: draft.ha, github: draft.github });
   if (!d.pages.length) { alert(`${f.name} has no screens this panel can show.`); return; }
   imported = { file: f.name, skipped };
   edit(() => { draft = d; sel = d.start; });
@@ -1282,9 +1285,23 @@ function screenView(k: string): HTMLElement[] {
   if (ps.length) {
     out.push(h('h2', 'cap', 'Its settings'));
     for (const [pk, x] of ps) out.push(field(x.label ?? pk, x.about, paramControl(pg, pk, x)));
+    if (k === 'github') out.push(...githubToken());
     out.push(btn('Back to defaults', `${sc.name} back to defaults`, !pg.params || !Object.keys(pg.params).length, () => edit(() => { delete pg.params; }), 'ghost'));
   } else out.push(h('p', 'dim', 'This screen has nothing to set.'));
   return out;
+}
+// the GitHub screen's optional token (github.connect): pasted once, kept on the panel, its last four shown back; Clear
+// removes it. Not a screen setting: never in the deck, the settings or a backup
+function githubToken(): HTMLElement[] {
+  const g = draft.github, set = !g.clear && !!(g.token || g.hint);
+  const tok = h('input', 'v1-input');
+  tok.type = 'password';
+  tok.autocomplete = 'off';
+  tok.placeholder = set ? `set (${hint(g.token, g.hint)}), paste a new one to replace it` : 'optional: paste a read-only token';
+  tok.onchange = () => { const v = tok.value.trim(); if (v) edit(() => { g.token = v; g.clear = false; }); };
+  const row = h('div', 'v1-row');
+  row.append(tok, btn('Clear', 'Remove the GitHub token', !set, () => edit(() => { g.token = ''; g.clear = !!g.hint; }), 'ghost'));
+  return [field('Token', 'Optional. With a read-only token the screen also shows private repositories and can check far more often. On GitHub: Settings > Developer settings > Personal access tokens > Fine-grained, with read access to pull requests and commit statuses. It stays on the panel and is never shown again.', row)];
 }
 // Settings > Home Assistant: the panel's own link (ha.connect): the address, a long-lived token sent once, its last
 // four characters shown back, never the token
@@ -1388,10 +1405,12 @@ async function save() {
   const link = draft.ha.url !== panel.runs.ha.url || draft.ha.token ? { url: draft.ha.url, token: draft.ha.token } : null;
   const deck = toDeck(draft, panel.rev + 1);
   saving = true; saveErr = null; render();
-  const r = await host.save(deck, setDiff(panel.runs, draft), link);
+  const gh = draft.github.token || draft.github.clear ? { token: draft.github.token } : null;
+  const r = await host.save(deck, setDiff(panel.runs, draft), link, gh);
   saving = false;
   if (!r.ok) { saveErr = r.errors?.length ? words(deck, r.errors) : [{ where: 'Panel', what: '', msg: r.why ?? 'did not answer' }]; top(); render(); return; }
   if (draft.ha.token) { draft.ha.hint = hint(draft.ha.token); draft.ha.token = ''; draft.ha.state = 'checking'; }  // the token is never kept here
+  if (gh) { draft.github.hint = gh.token ? hint(gh.token) : undefined; draft.github.token = ''; draft.github.clear = false; }
   panel.before.push({ rev: panel.rev, runs: panel.runs });
   panel.rev++;
   panel.runs = clone(draft);
