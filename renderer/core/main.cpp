@@ -19,7 +19,7 @@
 //   fw_events() -> JSON               events + sound requests since the last call (fw::emit / fw::sound): [{stage,kind,name,detail}] or ""
 //   fw_ha_wants() -> JSON [[e, a]...]  HA pairs the built screens bind (core/ha.h); fw_ha_put(e, a, v) = a value from the host
 //   fw_ha_asks() -> JSON [{id, service, data}]  HA actions an adapter wants the reply of (drained); fw_ha_answer(id, ok, json)
-//   fw_net_gets() -> JSON [{id, url, auth?}...]  the feeds' web reads (core/net.h), drained; fw_net_chunk(id, p, n) / fw_net_status(id, code) / fw_net_header(id, k, v) / fw_net_got(id, ok, why)
+//   fw_net_gets() -> JSON [{id, url, auth?, body?}...]  the feeds' web reads (core/net.h), drained; fw_net_chunk(id, p, n) / fw_net_status(id, code) / fw_net_header(id, k, v) / fw_net_got(id, ok, why)
 //   fw_img_wants() -> JSON [url...]  image URLs to fetch (core/images.h); fw_img_put(url, w, h, rgba) / fw_img_fail(url, why); fw_img_stats() -> JSON
 //   fw_audit(id) -> JSON              every object of the stage for the audit rule (tests/rules/audit.mjs, core/audit.h, README "Audit")
 //   fw_unclip(id)                     let every object draw outside its box (audit: what differs was clipped)
@@ -241,10 +241,10 @@ EMSCRIPTEN_KEEPALIVE const char *fw_ha_find(const char *domains, const char *dc,
 }
 // the feeds' web reads (core/net.h: a direct source, such as a public flight API): the host fetches each one (the
 // workbench through its /api/wasm/web proxy: the APIs send no CORS headers) and streams the body back
-struct NetGet { uint32_t id; std::string url, auth; };
+struct NetGet { uint32_t id; std::string url, auth, body; };
 std::vector<NetGet> &net_queue() {
   static std::vector<NetGet> q;
-  static const bool reg = (fw::net::on_get([](uint32_t id, const std::string &url, const std::string &auth) { q.push_back({id, url, auth}); }), true);
+  static const bool reg = (fw::net::on_get([](uint32_t id, const std::string &url, const std::string &auth, const std::string &body) { q.push_back({id, url, auth, body}); }), true);
   (void) reg;
   return q;
 }
@@ -256,7 +256,8 @@ EMSCRIPTEN_KEEPALIVE const char *fw_net_gets() {
   for (auto &r : net_queue()) {
     ArduinoJson::JsonObject o = a.add<ArduinoJson::JsonObject>();
     o["id"] = r.id, o["url"] = r.url;
-    if (!r.auth.empty()) o["auth"] = r.auth;  // the owner's key for that source (the GitHub token): the host sends it on
+    if (!r.auth.empty()) o["auth"] = r.auth;
+    if (!r.body.empty()) o["body"] = r.body;  // a POST (core/net.h post)  // the owner's key for that source (the GitHub token): the host sends it on
   }
   net_queue().clear();
   out.clear();

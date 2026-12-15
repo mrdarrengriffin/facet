@@ -125,8 +125,9 @@ class Github : public feed::Feed {
   // open pull request shown its details (head sha, size), checks and (yours) reviews, only when its updated_at moved
   // or its checks were still running. One read at a time (a queue); a 403 / 429 holds everything until the reset.
   void fill() override {
-    const std::string user = cfg()["user"] | "";
-    if (user != user_ || github_link::rev() != key_rev_) user_ = user, key_rev_ = github_link::rev(), reset(), hold_until_ = 0;
+    const std::string user = cfg()["user"] | "", reviews = cfg()["reviews"] | "me";
+    if (user != user_ || reviews != reviews_ || github_link::rev() != key_rev_)
+      user_ = user, reviews_ = reviews, key_rev_ = github_link::rev(), reset(), hold_until_ = 0;
     if (user_.empty()) { put("needs_line", "Add your GitHub username in this screen's settings"); state(feed::ERROR); return; }
     const uint32_t now = lv_tick_get();
     const bool held = hold_until_ && (int32_t) (hold_until_ - now) > 0;
@@ -182,11 +183,11 @@ class Github : public feed::Feed {
     double age_h = 0;
     std::vector<std::pair<std::string, std::string>> checks;  // name, pass | fail | pending | skipped
   };
-  struct Task { std::string url; std::function<void(const std::string &)> got; };
+  struct Task { std::string url; std::function<void(const std::string &)> got; std::string body; };  // body: a POST (GraphQL)
   static constexpr uint32_t REFRESH_MS = 10 * 60 * 1000, RETRY_MS = 20 * 1000;
   static constexpr size_t SHOW = 6;
   static constexpr const char *REFUSED = "GitHub refused the token";  // pull requests per list that get details
-  std::string user_, err_;
+  std::string user_, reviews_, err_;
   lv_timer_t *retry_ = nullptr;  // the one retry after a round with a failed read
   int total_ = 0;   // the last search's total_count
   Totals tot_;      // this round's totals (committed with the lists)
@@ -230,7 +231,7 @@ class Github : public feed::Feed {
       return;
     }
     reading_ = true;
-    read_id_ = fw::net::get(q_.front().url, [this, g = gen_](bool ok, const std::string &body, const std::string &why) {
+    auto done = [this, g = gen_](bool ok, const std::string &body, const std::string &why) {
       reading_ = false;
       if (g != gen_ || q_.empty()) { pump(); return; }  // a read from before a reset (a new token or user): its queue is gone
       const fw::net::Head &h = fw::net::head();
@@ -254,7 +255,10 @@ class Github : public feed::Feed {
       }
       else err_ = why.empty() ? "not reached" : why, missed_ = true;
       pump();
-    }, fw::net::MAX_BODY, github_link::auth());
+    };
+    const Task &t = q_.front();
+    read_id_ = t.body.empty() ? fw::net::get(t.url, done, fw::net::MAX_BODY, github_link::auth())
+                              : fw::net::post(t.url, t.body, done, fw::net::MAX_BODY, github_link::auth());
   }
   // per: items asked for (a search answer carries each pull request's whole description: with private repositories a
   // page of 10 went past the read's limit, so only what the screen shows is asked for)
@@ -286,11 +290,13 @@ class Github : public feed::Feed {
   }
   void begin() {
     started_ = lv_tick_get() | 1, got_ = false, missed_ = false, listed_ = false;
+    if (github_link::has_token()) { graphql(); return; }
     auto nv = std::make_shared<std::vector<std::string>>(), mv = std::make_shared<std::vector<std::string>>();
     auto rs = std::make_shared<std::map<std::string, std::string>>();
     const std::string u = user_;
     auto tt = std::make_shared<Totals>();
-    search("is:pr+is:open+archived:false+review-requested:" + u, SHOW, [this, nv, rs, tt](ArduinoJson::JsonArrayConst a) {
+    // review requests: asked of you by name (user-review-requested), or of you or a team you are in (review-requested)
+    search("is:pr+is:open+archived:false+" + std::string(reviews_ == "teams" ? "review-requested:" : "user-review-requested:") + u, SHOW, [this, nv, rs, tt](ArduinoJson::JsonArrayConst a) {
       tt->rev = total_;
       for (ArduinoJson::JsonObjectConst x : a) { const std::string k = take(x); nv->push_back(k), (*rs)[k] = "review"; }
     });
@@ -321,6 +327,92 @@ class Github : public feed::Feed {
       listed_ = true, have_ = true;  // the lists are in: show them now; each row's details (checks, reviews) fill in as they come
       run();
     });
+  }
+
+  // With the token: GitHub's GraphQL API, ONE request for everything the screen shows (the three lists with each pull
+  // request's size, draft, review decision and checks, and the merged rows), instead of ~35 REST reads. GraphQL needs a
+  // token, so the keyless screen keeps the REST reads (begin()).
+  static constexpr const char *GQL =
+      "query($rq:String!,$as:String!,$au:String!,$mg:String!){"
+      "rq:search(query:$rq,type:ISSUE,first:6){issueCount nodes{...P}}"
+      "as:search(query:$as,type:ISSUE,first:6){issueCount nodes{...P}}"
+      "au:search(query:$au,type:ISSUE,first:6){issueCount nodes{...P}}"
+      "mg:search(query:$mg,type:ISSUE,first:3){nodes{...on PullRequest{number title mergedAt repository{nameWithOwner}}}}}"
+      "fragment P on PullRequest{number title isDraft createdAt updatedAt additions deletions reviewDecision "
+      "repository{nameWithOwner} commits(last:1){nodes{commit{statusCheckRollup{contexts(first:20){nodes{"
+      "...on CheckRun{name status conclusion} ...on StatusContext{context state}}}}}}}}";
+  void graphql() {
+    const std::string u = user_, rv = reviews_ == "teams" ? "review-requested:" : "user-review-requested:";
+    ArduinoJson::JsonDocument q;
+    q["query"] = GQL;
+    q["variables"]["rq"] = "is:pr is:open archived:false sort:updated-desc " + rv + u;
+    q["variables"]["as"] = "is:pr is:open archived:false sort:updated-desc assignee:" + u;
+    q["variables"]["au"] = "is:pr is:open archived:false sort:updated-desc author:" + u;
+    q["variables"]["mg"] = "is:pr is:merged sort:updated-desc author:" + u;
+    std::string body;
+    serializeJson(q, body);
+    q_.push_back({"https://api.github.com/graphql", [this](const std::string &b) { took(b); }, body});
+    pump();
+  }
+  static const char *check_word(const char *st, const char *co) {  // a CheckRun (status + conclusion) or a StatusContext (state)
+    const std::string s = st ? st : "", c = co ? co : "";
+    if (!c.empty() || s == "COMPLETED") return (c == "SUCCESS" || c == "NEUTRAL") ? "pass" : (c == "SKIPPED" || c == "STALE") ? "skipped" : "fail";
+    if (s == "SUCCESS") return "pass";
+    if (s == "FAILURE" || s == "ERROR") return "fail";
+    return "pending";  // QUEUED, IN_PROGRESS, PENDING, EXPECTED ...
+  }
+  std::string node(ArduinoJson::JsonObjectConst x) {  // one pull request into items_, its key
+    const std::string repo = x["repository"]["nameWithOwner"] | "";
+    const int n = x["number"] | 0;
+    Item &it = items_[repo + "#" + std::to_string(n)];
+    it.repo = repo, it.n = n, it.title = x["title"] | "", it.draft = x["isDraft"] | false, it.updated = x["updatedAt"] | "";
+    it.age_h = hours_since(x["createdAt"] | ""), it.add = x["additions"] | 0, it.del = x["deletions"] | 0;
+    const std::string rd = x["reviewDecision"] | "";
+    it.review = rd == "APPROVED" ? "approved" : rd == "CHANGES_REQUESTED" ? "changes" : "pending";
+    it.checks.clear();
+    bool fail = false, run = false;
+    for (ArduinoJson::JsonObjectConst c : x["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"]["nodes"].as<ArduinoJson::JsonArrayConst>()) {
+      const char *w = c["context"].isNull() ? check_word(c["status"] | "", c["conclusion"] | "") : check_word(c["state"] | "", "");
+      fail |= !strcmp(w, "fail"), run |= !strcmp(w, "pending");
+      it.checks.push_back({c["context"].isNull() ? (c["name"] | "") : (c["context"] | ""), w});
+    }
+    it.ci = it.checks.empty() ? "none" : fail ? "fail" : run ? "pending" : "pass";
+    it.detailed = it.checked = true;
+    return it.repo + "#" + std::to_string(n);
+  }
+  void took(const std::string &body) {
+    ArduinoJson::JsonDocument d;
+    // a check sits 13 levels deep (data.rq.nodes[].commits.nodes[].commit.statusCheckRollup.contexts.nodes[]): past
+    // ArduinoJson's default limit of 10
+    if (deserializeJson(d, body, ArduinoJson::DeserializationOption::NestingLimit(16))) { err_ = "its answer could not be read", missed_ = true; return; }
+    ArduinoJson::JsonObjectConst dt = d["data"];
+    if (dt.isNull() || dt["rq"].isNull()) {
+      err_ = d["errors"][0]["message"] | "its answer had no data";
+      missed_ = true;
+      return;
+    }
+    got_ = true;
+    std::vector<std::string> nv, mv;
+    std::map<std::string, std::string> rs;
+    for (ArduinoJson::JsonObjectConst x : dt["rq"]["nodes"].as<ArduinoJson::JsonArrayConst>()) { const std::string k = node(x); nv.push_back(k), rs[k] = "review"; }
+    Totals tt;
+    tt.rev = dt["rq"]["issueCount"] | 0, tt.asg = dt["as"]["issueCount"] | 0, tt.mine = dt["au"]["issueCount"] | 0;
+    for (ArduinoJson::JsonObjectConst x : dt["as"]["nodes"].as<ArduinoJson::JsonArrayConst>()) {
+      const std::string k = node(x);
+      if (rs.count(k)) rs[k] = "both", tt.asg--; else nv.push_back(k), rs[k] = "assigned";
+    }
+    for (ArduinoJson::JsonObjectConst x : dt["au"]["nodes"].as<ArduinoJson::JsonArrayConst>()) mv.push_back(node(x));
+    merged_.clear();
+    for (ArduinoJson::JsonObjectConst x : dt["mg"]["nodes"].as<ArduinoJson::JsonArrayConst>()) {
+      if (merged_.size() >= 3) break;
+      Item m;
+      m.repo = x["repository"]["nameWithOwner"] | "", m.n = x["number"] | 0, m.title = x["title"] | "", m.age_h = hours_since(x["mergedAt"] | "");
+      merged_.push_back(m);
+    }
+    needs_ = nv, mine_ = mv, tot_ = tt;
+    for (auto &kv : rs) items_[kv.first].reason = kv.second;
+    listed_ = true, have_ = true;
+    run();
   }
   void details(const std::vector<std::string> &keys, bool mine) {
     for (size_t i = 0; i < keys.size() && i < SHOW; i++) {

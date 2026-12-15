@@ -8,7 +8,7 @@
 
 namespace fw::net {
 namespace {
-struct Read { std::string url, body; size_t max = MAX_BODY; Done done; uint32_t at = 0; bool over = false; Head head; };
+struct Read { std::string url, body; size_t max = MAX_BODY; Done done; uint32_t at = 0; bool over = false, post = false; Head head; };
 std::map<uint32_t, Read> &reads() { static std::map<uint32_t, Read> m; return m; }
 Sink sink = nullptr;
 uint32_t next_id = 1;
@@ -35,9 +35,21 @@ void on_get(Sink f) { sink = f; }
 bool ready() { return sink != nullptr; }
 int open_reads() { return (int) reads().size(); }
 
+uint32_t post(const std::string &url, const std::string &body, Done done, size_t max, const std::string &auth) {
+  if (!sink) {
+    if (done) done(false, "", "no web access on this build");
+    return 0;
+  }
+  if (!watch) watch = lv_timer_create([](lv_timer_t *) { check_timeouts(); }, 1000, nullptr);
+  const uint32_t id = next_id++;
+  Read &r = reads()[id];
+  r.url = url, r.max = max, r.done = std::move(done), r.at = lv_tick_get(), r.post = true;
+  sink(id, url, auth, body);
+  return id;
+}
 uint32_t get(const std::string &url, Done done, size_t max, const std::string &auth) {
   for (auto &kv : reads())
-    if (kv.second.url == url) { kv.second.done = std::move(done); return kv.first; }
+    if (kv.second.url == url && !kv.second.post) { kv.second.done = std::move(done); return kv.first; }
   if (!sink) {
     if (done) done(false, "", "no web access on this build");
     return 0;
@@ -46,7 +58,7 @@ uint32_t get(const std::string &url, Done done, size_t max, const std::string &a
   const uint32_t id = next_id++;
   Read &r = reads()[id];
   r.url = url, r.max = max, r.done = std::move(done), r.at = lv_tick_get();
-  sink(id, url, auth);
+  sink(id, url, auth, "");
   return id;
 }
 void cancel(uint32_t id) { reads().erase(id); }

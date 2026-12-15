@@ -32,7 +32,7 @@ namespace fw::device::netread {
 constexpr int READ_MS = 10000;
 constexpr size_t PSRAM_FOR_BODY = 160 * 1024;  // the body's room (MAX_BODY + growth), asked of PSRAM before a read
 
-struct Req { uint32_t id; std::string url, auth; };  // auth: an Authorization value (core/net.h), never logged
+struct Req { uint32_t id; std::string url, auth, body; };  // body: a POST's JSON ("" = GET)  // auth: an Authorization value (core/net.h), never logged
 struct Res { uint32_t id; bool ok; std::string body, why; int status = 0; std::vector<std::pair<std::string, std::string>> head; };
 struct State {
   std::mutex m;
@@ -53,7 +53,7 @@ inline esp_err_t on_event(esp_http_client_event_t *e) {
       if (!strcasecmp(e->header_key, k)) ((Res *) e->user_data)->head.push_back({k, std::string(e->header_value).substr(0, 40)});
   return ESP_OK;
 }
-inline void read(const std::string &url, const std::string &auth, Res &r) {
+inline void read(const std::string &url, const std::string &auth, const std::string &body, Res &r) {
   const int64_t t0 = esp_timer_get_time();
   if (fw::device::images::low_memory(PSRAM_FOR_BODY)) { r.why = "the panel is low on memory"; return; }
   esp_http_client_config_t c{};
@@ -72,13 +72,18 @@ inline void read(const std::string &url, const std::string &auth, Res &r) {
   if (!h) { r.why = "out of memory"; return; }
   esp_http_client_set_header(h, "Accept", "application/json");
   if (!auth.empty()) esp_http_client_set_header(h, "Authorization", auth.c_str());
+  if (!body.empty()) {  // a POST (an API that takes its query as JSON: GitHub's GraphQL); never redirected
+    esp_http_client_set_method(h, HTTP_METHOD_POST);
+    esp_http_client_set_header(h, "Content-Type", "application/json");
+  }
   const auto late = [&] { return (esp_timer_get_time() - t0) / 1000 >= READ_MS; };
   int status = 0;
   int64_t len = -1;
   size_t low = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
   fw::busy::on(fw::busy::FETCH);
   for (int hop = 0;; hop++) {
-    if (esp_http_client_open(h, 0) != ESP_OK) { r.why = late() ? "timeout (10 s)" : "couldn't reach the site"; goto out; }
+    if (esp_http_client_open(h, hop ? 0 : (int) body.size()) != ESP_OK) { r.why = late() ? "timeout (10 s)" : "couldn't reach the site"; goto out; }
+    if (!hop && !body.empty() && esp_http_client_write(h, body.data(), (int) body.size()) != (int) body.size()) { r.why = "the request broke off"; goto out; }
     len = esp_http_client_fetch_headers(h);
     status = esp_http_client_get_status_code(h);
     r.status = status;
@@ -165,7 +170,7 @@ inline void worker(void *) {
       continue;
     }
     Res r{q.id, false, {}, {}, 0, {}};
-    read(q.url, q.auth, r);
+    read(q.url, q.auth, q.body, r);
     fw::stacks::note(fw::stacks::NET);
     std::lock_guard<std::mutex> l(s.m);
     s.done.push_back(std::move(r));
@@ -197,9 +202,9 @@ inline void pump(lv_timer_t *) {
   }
 }
 inline void setup() {
-  fw::net::on_get([](uint32_t id, const std::string &url, const std::string &auth) {
+  fw::net::on_get([](uint32_t id, const std::string &url, const std::string &auth, const std::string &body) {
     std::lock_guard<std::mutex> l(S().m);
-    S().queue.push_back({id, url, auth});
+    S().queue.push_back({id, url, auth, body});
   });
   lv_timer_create(pump, 100, nullptr);
 }

@@ -30,10 +30,12 @@ const Head &head();  // the head of the answer done is handling now (outside don
 constexpr size_t MAX_BODY = 128 * 1024;  // the most a feed reads in one go (adsb.lol: ~520 B an aircraft; 50 km round a
                                          // big airport ~50 KB, 100 km ~100 KB)
 constexpr uint32_t TIMEOUT_MS = 15000;  // a read open longer fails "timeout"
-uint32_t get(const std::string &url, Done done, size_t max = MAX_BODY, const std::string &auth = "");  // 0 = failed at once (done already called)
+uint32_t get(const std::string &url, Done done, size_t max = MAX_BODY, const std::string &auth = "");
+// a POST of a JSON body (an API that takes its query as JSON: GitHub's GraphQL); otherwise as get()
+uint32_t post(const std::string &url, const std::string &body, Done done, size_t max = MAX_BODY, const std::string &auth = "");  // 0 = failed at once (done already called)
 void cancel(uint32_t id);  // done is never called for it
 bool ready();              // a transport is set
-using Sink = void (*)(uint32_t id, const std::string &url, const std::string &auth);
+using Sink = void (*)(uint32_t id, const std::string &url, const std::string &auth, const std::string &body);  // body "" = GET
 void on_get(Sink f);
 void chunk(uint32_t id, const char *p, size_t n);
 void status(uint32_t id, int code);                                  // before finish / give

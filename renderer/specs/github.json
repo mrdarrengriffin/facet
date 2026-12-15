@@ -3,7 +3,7 @@
  "id": "github",
  "locked": true,
  "name": "GitHub",
- "rev": 1,
+ "rev": 2,
  "role": "page",
  "params": {
   "view": {
@@ -26,12 +26,27 @@
    "type": "text",
    "label": "GitHub username",
    "default": ""
+  },
+  "reviews": {
+   "about": "Which review requests count as needing you: only the ones asked of you by name, or also the ones asked of a team you are in.",
+   "type": "select",
+   "options": [
+    "me",
+    "teams"
+   ],
+   "labels": {
+    "me": "Only me",
+    "teams": "Me and my teams"
+   },
+   "label": "Review requests",
+   "default": "me"
   }
  },
  "feeds": {
   "panel.github": {
    "source": "$source",
-   "user": "$user"
+   "user": "$user",
+   "reviews": "$reviews"
   }
  },
  "card": {
