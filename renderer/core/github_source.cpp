@@ -128,7 +128,7 @@ class Github : public feed::Feed {
     if (user_.empty()) { put("needs_line", "Add your GitHub username in this screen's settings"); state(feed::ERROR); return; }
     const uint32_t now = lv_tick_get();
     const bool held = hold_until_ && (int32_t) (hold_until_ - now) > 0;
-    const uint32_t every = have_ ? REFRESH_MS : RETRY_MS;  // nothing read yet: try again soon, not in 10 minutes
+    const uint32_t every = have_ && !missed_ ? REFRESH_MS : RETRY_MS;  // a read failed (no Wi-Fi yet at boot): soon, not in 10 min
     if (!held && q_.empty() && !reading_ && (!started_ || lv_tick_elaps(started_) >= every)) begin();
     if (!have_) {
       if (err_ == REFUSED) put("needs_line", "GitHub refused the token: set a new one in the editor");
@@ -174,7 +174,7 @@ class Github : public feed::Feed {
   static constexpr size_t SHOW = 6;
   static constexpr const char *REFUSED = "GitHub refused the token";  // pull requests per list that get details
   std::string user_, err_;
-  bool have_ = false, reading_ = false, got_ = false;  // got_: a search answered this round
+  bool have_ = false, reading_ = false, got_ = false, missed_ = false;  // missed_: a read failed this round  // got_: a search answered this round
   uint32_t started_ = 0, hold_until_ = 0, key_rev_ = 0, gen_ = 0, read_id_ = 0;  // gen_: moves on reset (a read open then is dropped)
   std::deque<Task> q_;
   std::vector<std::string> needs_, mine_;  // keys ("owner/repo#n") in the searches' order
@@ -224,7 +224,7 @@ class Github : public feed::Feed {
       Task t = std::move(q_.front());
       q_.pop_front();
       if (ok) t.got(body), err_.clear();
-      else err_ = why.empty() ? "not reached" : why;
+      else err_ = why.empty() ? "not reached" : why, missed_ = true;
       pump();
     }, fw::net::MAX_BODY, github_link::auth());
   }
@@ -256,7 +256,7 @@ class Github : public feed::Feed {
     return it.repo + "#" + std::to_string(it.n);
   }
   void begin() {
-    started_ = lv_tick_get() | 1, got_ = false;
+    started_ = lv_tick_get() | 1, got_ = false, missed_ = false;
     auto nv = std::make_shared<std::vector<std::string>>(), mv = std::make_shared<std::vector<std::string>>();
     auto rs = std::make_shared<std::map<std::string, std::string>>();
     const std::string u = user_;

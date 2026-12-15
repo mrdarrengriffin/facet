@@ -64,6 +64,15 @@ export default {
       t.ok(t.web.asked.length > n, 'read again');
       t.ok(!t.texts().some((s) => s.startsWith("Couldn't read GitHub")), 'and the error went');
     } },
+    { name: 'one search failed (DNS not up yet), the others answered: tried again within minutes', async run(t) {
+      t.web.serve(GH, empty);
+      t.web.status(/review-requested/, "couldn't reach the site");
+      await t.mount('spec', { screen: 'github', source: 'github', user: 'octo' }); t.wait(2000);
+      t.web.serve(/review-requested/, empty);
+      const n = t.web.asked.filter((u) => /review-requested/.test(u)).length;
+      t.wait(3 * 60000);
+      t.ok(t.web.asked.filter((u) => /review-requested/.test(u)).length > n, 'the failed search was read again');
+    } },
     { name: 'a bad token is refused by the action check, never stored', async run(t) {
       await open(t);
       const r = act(t, { do: 'github.connect', token: 'not a token"' });
