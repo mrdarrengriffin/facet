@@ -106,6 +106,15 @@ void detail(const fw::gh::PR &p, bool mine, const std::function<void(const char 
   ArduinoJson::JsonArray fa = f.to<ArduinoJson::JsonArray>();
   auto fact = [&](const char *k, const std::string &v) { if (v.empty()) return; ArduinoJson::JsonObject o = fa.add<ArduinoJson::JsonObject>(); o["title"] = k, o["value"] = v; };
   fact("Status", w);
+  {  // CI: the checks in a word and how many ("Failing · 1 of 5", "Passing · 5 checks", "Running · 2 of 5")
+    const int all = (int) p.checks.size();
+    int nf = 0, nr = 0;
+    for (const auto &k : p.checks) nf += is(k.state, "fail"), nr += is(k.state, "pending");
+    const std::string of = " \xC2\xB7 ";
+    fact("CI", !all ? std::string("No checks") : nf ? "Failing" + of + std::to_string(nf) + " of " + std::to_string(all)
+             : nr ? "Running" + of + std::to_string(nr) + " of " + std::to_string(all)
+                  : "Passing" + of + std::to_string(all) + (all == 1 ? " check" : " checks"));
+  }
   fact("Review", review_said(p.review));
   fact("Branch", p.head ? p.head : "");
   fact("Changes", "+" + std::to_string(p.additions) + " \xE2\x88\x92" + std::to_string(p.deletions) +

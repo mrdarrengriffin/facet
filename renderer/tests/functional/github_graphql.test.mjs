@@ -51,6 +51,8 @@ export default {
       t.ok(x.includes('PR 3') && x.includes('feature-3 \u2192 main'), `the details: title and branch (${x.slice(0, 16).join(' / ')})`);
       t.ok(x.some((s) => s.includes('4 files')) && x.some((s) => s.includes('ada')), 'size with files, the author');
       t.ok(x.includes('test') && x.includes('Failed'), 'the failing check');
+      const ci = x.indexOf('CI');
+      t.ok(ci > 0 && x[ci + 1] === 'Failing \u00b7 1 of 1' && x.indexOf('Status') < ci && ci < x.indexOf('Review'), `CI second: ${x.slice(x.indexOf('Status'), x.indexOf('Status') + 6).join(' / ')}`);
       t.ok(!x.includes('Review me please'), 'the lists are hidden');
       t.tap({ clk: 0 }); t.wait(500);  // the header's Back
       t.ok(t.texts().includes('Review me please'), 'Back: the list again');
