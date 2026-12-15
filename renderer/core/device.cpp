@@ -1024,3 +1024,33 @@ const char *button(const char *press) {
 }
 }  // namespace dev
 }  // namespace fw
+
+// the GitHub screen's token (core/device.h github_link) and its row pick, here so every build links (the screen's own
+// file, core/github_source.cpp, is in a build only with its feature)
+namespace fw::dev::github_link {
+namespace {
+std::string tok;
+void (*store)(const std::string &) = nullptr;
+void (*changed)() = nullptr;
+uint32_t r = 1;
+}  // namespace
+void configure(const std::string &token) {
+  tok = token, r++;
+  if (store) store(tok);
+  if (changed) changed();
+}
+void restore(const std::string &token) { tok = token, r++; }
+void on_store(void (*f)(const std::string &)) { store = f; }
+void on_change(void (*f)()) { changed = f; }
+bool has_token() { return !tok.empty(); }
+std::string token_hint() { return tok.size() < 8 ? std::string(tok.empty() ? "" : "set") : "\xE2\x80\xA6" + tok.substr(tok.size() - 4); }
+std::string auth() { return tok.empty() ? std::string() : "Bearer " + tok; }
+uint32_t rev() { return r; }
+}  // namespace fw::dev::github_link
+namespace fw::dev::github_source {
+namespace {
+bool (*picker)(const std::string &) = nullptr;
+}  // namespace
+void on_select(bool (*f)(const std::string &)) { picker = f; }
+bool select(const std::string &id) { return picker && picker(id); }
+}  // namespace fw::dev::github_source

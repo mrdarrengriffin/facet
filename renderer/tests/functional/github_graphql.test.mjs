@@ -3,7 +3,8 @@
 // The fake web (tools/lib/fakeha.mjs FakeWeb): never the real GitHub.
 const GH = /^https:\/\/api\.github\.com\//, GQL = 'https://api.github.com/graphql';
 const pr = (n, o = {}) => ({ number: n, title: o.title ?? `PR ${n}`, isDraft: !!o.draft, createdAt: '2026-12-10T00:00:00Z', updatedAt: '2026-12-14T00:00:00Z',
-  additions: 12, deletions: 3, reviewDecision: o.review ?? null, repository: { nameWithOwner: o.repo ?? 'o/r' },
+  additions: 12, deletions: 3, changedFiles: 4, headRefName: `feature-${n}`, baseRefName: 'main', author: { login: 'ada' },
+  reviewDecision: o.review ?? null, repository: { nameWithOwner: o.repo ?? 'o/r' },
   commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: o.checks ?? [{ name: 'build', status: 'COMPLETED', conclusion: 'SUCCESS' }] } } } }] } });
 const answer = { data: {
   rq: { issueCount: 8, nodes: [pr(1, { title: 'Review me please' }), pr(2)] },
@@ -41,6 +42,18 @@ export default {
       act(t, { do: 'github.connect', token: '' });
       await open(t, { reviews: 'teams' });
       t.ok(posts(t).some((b) => /[^-]review-requested:octo/.test(b) && !b.includes('user-review-requested')), 'teams: review-requested');
+      act(t, { do: 'github.connect', token: '' });
+    } },
+    { name: 'tap a row: its details (branch, size, author, every check); Back: the list again', async run(t) {
+      await open(t);
+      t.tap('PR 3'); t.wait(1500);
+      const x = t.objs().map((o) => o.text).filter(Boolean);  // all of the view, also below the fold
+      t.ok(x.includes('PR 3') && x.includes('feature-3 \u2192 main'), `the details: title and branch (${x.slice(0, 16).join(' / ')})`);
+      t.ok(x.some((s) => s.includes('4 files')) && x.some((s) => s.includes('ada')), 'size with files, the author');
+      t.ok(x.includes('test') && x.includes('Failed'), 'the failing check');
+      t.ok(!x.includes('Review me please'), 'the lists are hidden');
+      t.tap({ clk: 0 }); t.wait(500);  // the header's Back
+      t.ok(t.texts().includes('Review me please'), 'Back: the list again');
       act(t, { do: 'github.connect', token: '' });
     } },
     { name: 'without a token: the REST reads, user-review-requested by default', async run(t) {

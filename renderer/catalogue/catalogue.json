@@ -1910,7 +1910,8 @@
      "screen.param",
      "nav.open",
      "calendar.control",
-     "media.control"
+     "media.control",
+     "github.select"
     ],
     "open": [
      "nav.open"
@@ -4859,7 +4860,8 @@
   "entity.toggle",
   "ha.connect",
   "ha.entities",
-  "github.connect"
+  "github.connect",
+  "github.select"
  ],
  "act": [
   {
@@ -5481,6 +5483,22 @@
     "do": "github.connect",
     "token": "github_pat_example"
    }
+  },
+  {
+   "do": "github.select",
+   "about": "On the GitHub screen: open a pull request's details (a row's id: n0.. needs you, m0.. mine); Back closes them (spec nodes only).",
+   "fields": [
+    {
+     "name": "value",
+     "type": "text",
+     "need": "required",
+     "limits": "*48"
+    }
+   ],
+   "spec_only": true,
+   "example": {
+    "do": "github.select"
+   }
   }
  ],
  "fmt": [
@@ -5645,5 +5663,5 @@
    }
   }
  },
- "hash": "c27d91d6"
+ "hash": "91cd95be"
 }

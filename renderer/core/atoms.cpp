@@ -523,12 +523,19 @@ void pull_indev(lv_event_t *e) {
       }, 16, q);
   } else if (q->track && code != LV_EVENT_RELEASED && code != LV_EVENT_PRESS_LOST && code != LV_EVENT_CLICKED) {
     pull_move(q, in);
+    // a pull under way is not also a long press on the row it started on (the indev hears it first: stop it there)
+    if (q->st != Pull::IDLE && (code == LV_EVENT_LONG_PRESSED || code == LV_EVENT_LONG_PRESSED_REPEAT)) lv_indev_stop_processing(in);
   } else if ((code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) && q->track) {
     q->track = false;
     lv_indev_get_point(in, &pt);  // where it was let go decides (a fast flick may bring no move event)
     if (q->st != Pull::BUSY && (pt.y - q->at.y) / 4 >= lay::pull_arm && lv_obj_get_scroll_y(q->body) <= 0) q->st = Pull::ARMED;
+    const bool pulled = q->st == Pull::ARMED || q->st == Pull::PULLING;
     if (q->st == Pull::ARMED) pull_start(q);
     else if (q->st == Pull::PULLING) pull_end(q);
+    if (pulled) {
+      lv_indev_reset(in, nullptr);  // ... nor a tap on it when let go (no RELEASED / CLICKED reaches the row)
+      if (lv_obj_get_scroll_y(q->body) < 0) lv_obj_scroll_to_y(q->body, 0, LV_ANIM_ON);  // the reset left the elastic pull
+    }
   }
 }
 }  // namespace

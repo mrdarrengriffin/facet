@@ -23,25 +23,6 @@
 #include "github.h"
 #include "net.h"
 
-namespace fw::dev::github_source { void kick(); }  // a round now (below): a new token is used at once
-namespace fw::dev::github_link {
-namespace {
-std::string tok;
-void (*store)(const std::string &) = nullptr;
-uint32_t r = 1;
-}  // namespace
-void configure(const std::string &token) {
-  tok = token, r++;
-  if (store) store(tok);
-  github_source::kick();
-}
-void restore(const std::string &token) { tok = token, r++; }
-void on_store(void (*f)(const std::string &)) { store = f; }
-bool has_token() { return !tok.empty(); }
-std::string token_hint() { return tok.size() < 8 ? std::string(tok.empty() ? "" : "set") : "\xE2\x80\xA6" + tok.substr(tok.size() - 4); }
-std::string auth() { return tok.empty() ? std::string() : "Bearer " + tok; }
-uint32_t rev() { return r; }
-}  // namespace fw::dev::github_link
 
 namespace fw::dev::github_source {
 namespace {
@@ -83,24 +64,72 @@ void status(const fw::gh::PR &p, bool mine, const char **word, const char **tone
   *word = is(p.reason, "assigned") ? "Assigned" : "Review", *tone = "warn";
 }
 int rank(const char *tone) { return !strcmp(tone, "error") ? 0 : !strcmp(tone, "warn") ? 1 : !strcmp(tone, "working") ? 2 : !strcmp(tone, "ok") ? 3 : 4; }
-std::string rows(std::vector<fw::gh::PR> l, bool mine) {  // the one that needs doing first at the top
-  std::stable_sort(l.begin(), l.end(), [&](const fw::gh::PR &x, const fw::gh::PR &y) {
+// a row's id (the grid's pick, github.select): its list ("n" needs you, "m" mine) + its place in the feed's order
+std::string row_id(bool mine, size_t i) { return std::string(mine ? "m" : "n") + std::to_string(i); }
+std::string rows(const std::vector<fw::gh::PR> &in, bool mine) {  // the one that needs doing first at the top
+  std::vector<size_t> l(in.size());
+  for (size_t i = 0; i < l.size(); i++) l[i] = i;
+  std::stable_sort(l.begin(), l.end(), [&](size_t x, size_t y) {
     const char *w, *tx, *ty;
-    status(x, mine, &w, &tx), status(y, mine, &w, &ty);
+    status(in[x], mine, &w, &tx), status(in[y], mine, &w, &ty);
     return rank(tx) < rank(ty);
   });
   ArduinoJson::JsonDocument d;
   ArduinoJson::JsonArray a = d.to<ArduinoJson::JsonArray>();
-  for (const fw::gh::PR &p : l) {
+  for (size_t i : l) {
+    const fw::gh::PR &p = in[i];
     const char *w, *t;
     status(p, mine, &w, &t);
     ArduinoJson::JsonObject r = a.add<ArduinoJson::JsonObject>();
-    r["over"] = over(p), r["title"] = p.title, r["status"] = w, r["tone"] = t;
+    r["id"] = row_id(mine, i), r["over"] = over(p), r["title"] = p.title, r["status"] = w, r["tone"] = t;
     checks(p, r);
   }
   std::string s;
   serializeJson(d, s);
   return s;
+}
+const char *check_said(const char *st) {
+  return is(st, "pass") ? "Passed" : is(st, "fail") ? "Failed" : is(st, "pending") ? "Running" : "Skipped";
+}
+const char *review_said(const char *rv) { return is(rv, "approved") ? "Approved" : is(rv, "changes") ? "Changes asked" : "Waiting"; }
+std::string join(std::vector<std::string> v);
+// the detail view's fields for one pull request (github.select): the over line, the whole title, the facts (status,
+// branch, size, author, review) and every check, failing first
+void detail(const fw::gh::PR &p, bool mine, const std::function<void(const char *, const std::string &)> &put) {
+  const char *w, *t;
+  status(p, mine, &w, &t);
+  put("sel_over", over(p));
+  put("sel_title", p.title);
+  put("sel_status", w);
+  put("sel_tone", t);
+  ArduinoJson::JsonDocument f;
+  ArduinoJson::JsonArray fa = f.to<ArduinoJson::JsonArray>();
+  auto fact = [&](const char *k, const std::string &v) { if (v.empty()) return; ArduinoJson::JsonObject o = fa.add<ArduinoJson::JsonObject>(); o["title"] = k, o["value"] = v; };
+  fact("Status", w);
+  fact("Review", review_said(p.review));
+  fact("Branch", p.head ? p.head : "");
+  fact("Changes", "+" + std::to_string(p.additions) + " \xE2\x88\x92" + std::to_string(p.deletions) +
+                      (p.files > 0 ? " \xC2\xB7 " + std::to_string(p.files) + (p.files == 1 ? " file" : " files") : std::string()));
+  fact("Opened", join({p.author && *p.author ? std::string(p.author) : std::string(), age(p.age_h) == "now" ? "just now" : age(p.age_h) + " ago"}));
+  std::string fs;
+  serializeJson(f, fs);
+  put("sel_facts", fs);
+  ArduinoJson::JsonDocument c;
+  ArduinoJson::JsonArray ca = c.to<ArduinoJson::JsonArray>();
+  int bad = 0, run = 0;
+  for (int pass = 0; pass < 4; pass++)  // failing, running, passed, skipped
+    for (const auto &k : p.checks) {
+      const char *st = is(k.state, "fail") ? "fail" : is(k.state, "pending") ? "pending" : is(k.state, "pass") ? "pass" : "skip";
+      if (strcmp(st, pass == 0 ? "fail" : pass == 1 ? "pending" : pass == 2 ? "pass" : "skip")) continue;
+      bad += pass == 0, run += pass == 1;
+      ArduinoJson::JsonObject o = ca.add<ArduinoJson::JsonObject>();
+      o["title"] = k.name, o["value"] = check_said(k.state);
+    }
+  std::string cs;
+  serializeJson(c, cs);
+  put("sel_checks", cs);
+  put("sel_checks_line", p.checks.empty() ? "" : join({std::to_string(p.checks.size()) + (p.checks.size() == 1 ? " check" : " checks"),
+                                                       bad ? std::to_string(bad) + " failing" : "", run ? std::to_string(run) + " running" : ""}));
 }
 std::string join(std::vector<std::string> v) {
   std::string s;
@@ -116,7 +145,15 @@ class Github : public feed::Feed {
   Github()
       : Feed("panel.github", 120000, "github",
              {{"needs_n", true, "0"}, {"needs_line", false, ""}, {"mine_n", true, "0"}, {"mine_line", false, ""}, {"needs", false, "[]"},
-              {"mine", false, "[]"}, {"merged", false, "[]"}, {"card_text", false, ""}, {"card_sub", false, ""}}) {}
+              {"mine", false, "[]"}, {"merged", false, "[]"}, {"card_text", false, ""}, {"card_sub", false, ""},
+              {"sel_over", false, ""}, {"sel_title", false, ""}, {"sel_status", false, ""}, {"sel_tone", false, "idle"},
+              {"sel_facts", false, "[]"}, {"sel_checks", false, "[]"}, {"sel_checks_line", false, ""}}) {}
+  // github.select: the row picked (its id, rows()); its detail fields follow every round. false = no such row now
+  bool select(const std::string &id) {
+    sel_ = id;
+    run();
+    return sel_found_;
+  }
 
  protected:
   // The GitHub API, keyless (a username; public repositories only, 60 requests an hour per IP, search 10 a minute), or
@@ -164,6 +201,13 @@ class Github : public feed::Feed {
     put("mine_line", join({n_of(ok, "approved", "approved"), n_of(ch, "with changes asked", "with changes asked"), n_of(dr, "draft", "drafts"), n_of(mf, "failing", "failing")}));
     put("needs", rows(needs, false));
     put("mine", rows(mine, true));
+    sel_found_ = false;
+    if (!sel_.empty()) {
+      const bool m = sel_[0] == 'm';
+      const size_t i = (size_t) atoi(sel_.c_str() + 1);
+      const auto &l = m ? mine : needs;
+      if (i < l.size()) detail(l[i], m, [this](const char *k, const std::string &v) { put(k, v); }), sel_found_ = true;
+    }
     put("card_text", std::to_string(nn) + " need you");
     put("card_sub", std::to_string(mn) + " open");
   }
@@ -177,8 +221,8 @@ class Github : public feed::Feed {
 
  private:
   struct Item {
-    std::string repo, title, reason, review, sha, updated, ci = "none";
-    int n = 0, add = 0, del = 0;
+    std::string repo, title, reason, review, sha, updated, ci = "none", author, branch;  // branch: "head → base"
+    int n = 0, add = 0, del = 0, files = 0;
     bool draft = false, detailed = false, checked = false;
     double age_h = 0;
     std::vector<std::pair<std::string, std::string>> checks;  // name, pass | fail | pending | skipped
@@ -187,7 +231,8 @@ class Github : public feed::Feed {
   static constexpr uint32_t REFRESH_MS = 10 * 60 * 1000, RETRY_MS = 20 * 1000;
   static constexpr size_t SHOW = 6;
   static constexpr const char *REFUSED = "GitHub refused the token";  // pull requests per list that get details
-  std::string user_, reviews_, err_;
+  std::string user_, reviews_, err_, sel_;  // sel_: the row github.select picked ("n2")
+  bool sel_found_ = false;
   lv_timer_t *retry_ = nullptr;  // the one retry after a round with a failed read
   int total_ = 0;   // the last search's total_count
   Totals tot_;      // this round's totals (committed with the lists)
@@ -267,6 +312,7 @@ class Github : public feed::Feed {
       ArduinoJson::JsonDocument f;
       ArduinoJson::JsonObject it = f["items"].add<ArduinoJson::JsonObject>();
       for (const char *k : {"number", "title", "draft", "created_at", "updated_at", "repository_url"}) it[k] = true;
+      it["user"]["login"] = true;
       it["pull_request"]["merged_at"] = true;
       f["total_count"] = true;
       ArduinoJson::JsonDocument d;
@@ -285,7 +331,7 @@ class Github : public feed::Feed {
     const std::string upd = x["updated_at"] | "";
     if (upd != it.updated) it.detailed = false, it.checked = false;
     it.repo = repo_of(x["repository_url"]), it.n = x["number"] | 0, it.title = x["title"] | "", it.draft = x["draft"] | false;
-    it.updated = upd, it.age_h = hours_since(x["created_at"] | "");
+    it.updated = upd, it.age_h = hours_since(x["created_at"] | ""), it.author = x["user"]["login"] | "";
     return it.repo + "#" + std::to_string(it.n);
   }
   void begin() {
@@ -338,7 +384,8 @@ class Github : public feed::Feed {
       "as:search(query:$as,type:ISSUE,first:6){issueCount nodes{...P}}"
       "au:search(query:$au,type:ISSUE,first:6){issueCount nodes{...P}}"
       "mg:search(query:$mg,type:ISSUE,first:3){nodes{...on PullRequest{number title mergedAt repository{nameWithOwner}}}}}"
-      "fragment P on PullRequest{number title isDraft createdAt updatedAt additions deletions reviewDecision "
+      "fragment P on PullRequest{number title isDraft createdAt updatedAt additions deletions changedFiles reviewDecision "
+      "headRefName baseRefName author{login} "
       "repository{nameWithOwner} commits(last:1){nodes{commit{statusCheckRollup{contexts(first:20){nodes{"
       "...on CheckRun{name status conclusion} ...on StatusContext{context state}}}}}}}}";
   void graphql() {
@@ -354,6 +401,9 @@ class Github : public feed::Feed {
     q_.push_back({"https://api.github.com/graphql", [this](const std::string &b) { took(b); }, body});
     pump();
   }
+  static std::string branch(const std::string &head, const std::string &base) {
+    return head.empty() ? std::string() : base.empty() ? head : head + " \xE2\x86\x92 " + base;
+  }
   static const char *check_word(const char *st, const char *co) {  // a CheckRun (status + conclusion) or a StatusContext (state)
     const std::string s = st ? st : "", c = co ? co : "";
     if (!c.empty() || s == "COMPLETED") return (c == "SUCCESS" || c == "NEUTRAL") ? "pass" : (c == "SKIPPED" || c == "STALE") ? "skipped" : "fail";
@@ -366,7 +416,8 @@ class Github : public feed::Feed {
     const int n = x["number"] | 0;
     Item &it = items_[repo + "#" + std::to_string(n)];
     it.repo = repo, it.n = n, it.title = x["title"] | "", it.draft = x["isDraft"] | false, it.updated = x["updatedAt"] | "";
-    it.age_h = hours_since(x["createdAt"] | ""), it.add = x["additions"] | 0, it.del = x["deletions"] | 0;
+    it.age_h = hours_since(x["createdAt"] | ""), it.add = x["additions"] | 0, it.del = x["deletions"] | 0, it.files = x["changedFiles"] | 0;
+    it.author = x["author"]["login"] | "", it.branch = branch(x["headRefName"] | "", x["baseRefName"] | "");
     const std::string rd = x["reviewDecision"] | "";
     it.review = rd == "APPROVED" ? "approved" : rd == "CHANGES_REQUESTED" ? "changes" : "pending";
     it.checks.clear();
@@ -421,11 +472,13 @@ class Github : public feed::Feed {
       const std::string base = "https://api.github.com/repos/" + it.repo;
       if (!it.detailed) ask(base + "/pulls/" + std::to_string(it.n), [this, k](const std::string &body) {
           ArduinoJson::JsonDocument f;
-          f["head"]["sha"] = true, f["additions"] = true, f["deletions"] = true, f["draft"] = true;
+          f["head"]["sha"] = true, f["head"]["ref"] = true, f["base"]["ref"] = true, f["additions"] = true, f["deletions"] = true, f["draft"] = true;
+          f["changed_files"] = true;
           ArduinoJson::JsonDocument d;
           if (deserializeJson(d, body, ArduinoJson::DeserializationOption::Filter(f))) return;
           Item &x = items_[k];
           x.sha = d["head"]["sha"] | "", x.add = d["additions"] | 0, x.del = d["deletions"] | 0, x.draft = d["draft"] | x.draft, x.detailed = true;
+          x.files = d["changed_files"] | 0, x.branch = branch(d["head"]["ref"] | "", d["base"]["ref"] | "");
           x.checked = false;
           checks(k);
         });
@@ -472,7 +525,7 @@ class Github : public feed::Feed {
     auto pr = [&](const std::string &k) {
       const Item &x = items_[k];
       fw::gh::PR p{k.c_str(), x.repo.c_str(), x.n, x.title.c_str(), x.reason.c_str(), x.review.empty() ? "pending" : x.review.c_str(),
-                   x.ci.c_str(), "", "", "", x.draft, x.add, x.del, 0, x.age_h, {}};
+                   x.ci.c_str(), x.author.c_str(), x.branch.c_str(), "", x.draft, x.add, x.del, x.files, x.age_h, {}};
       for (const auto &c : x.checks) p.checks.push_back({c.first.c_str(), c.second.c_str()});
       return p;
     };
@@ -493,5 +546,7 @@ class Github : public feed::Feed {
 };
 Github F;
 }  // namespace
-void kick() { F.run(); }
+// the screen's parts of core/device.h (github_link, github_source::select live there, so a build without this screen
+// links): a new token starts a round at once; github.select picks a row
+[[maybe_unused]] const bool hooked = (github_link::on_change([] { F.run(); }), github_source::on_select([](const std::string &id) { return F.select(id); }), true);
 }  // namespace fw::dev::github_source

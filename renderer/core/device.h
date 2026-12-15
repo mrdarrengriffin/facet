@@ -184,6 +184,12 @@ namespace calendar_source { const char *control(const std::string &v); std::stri
 namespace media_source { const char *control(const std::string &v, std::string *svc, std::string *ent, std::string *data); }
 // the Flights feed's selection (core/flights_source.cpp): flights.select; true = the lead again (open its details)
 namespace flights_source { bool select(const std::string &d); }
+// the GitHub feed's selection (core/github_source.cpp): github.select, a row's id ("n2" needs you, "m0" mine);
+// false = no such row now
+namespace github_source {
+bool select(const std::string &id);
+void on_select(bool (*f)(const std::string &id));  // the GitHub screen's (core/github_source.cpp); none = false
+}
 constexpr int TIMERS_MAX = 4;
 constexpr const char *TIMER_ENTITY = "panel.timer";
 struct TimerItem { int id = 0; std::string name; int total = 0; uint32_t ends = 0; int state = 1; bool named = false; };  // named = given a name (HA / voice); else it shows as its length  // state 1 running, 2 done
@@ -368,6 +374,7 @@ bool has_token();
 std::string token_hint();  // "" or "...ab12"
 std::string auth();        // "Bearer <token>" or ""
 uint32_t rev();            // moves on every change (the feed starts over)
+void on_change(void (*f)());  // the GitHub feed's (a round now); kept here so a build without that screen links
 }  // namespace github_link
 Timer &timer();  // legacy view of the list (above): the soonest running, else the first done
 bool in_device(lv_obj_t *obj);  // obj is part of a mounted device (the panel), not a workbench page alone

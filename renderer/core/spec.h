@@ -214,7 +214,7 @@ constexpr Rule RULES[] = {
     {"timer_chip", "select", "timer.select"},       {"timer_chip", "stop", "timer.stop"},
     {"grid", "select", "timer.select"},             {"grid", "stop", "timer.stop"},  // Timer chips in an items Grid
     {"segmented", "change", "vacuum.control,screen.param"},
-    {"grid", "pick", "screen.param,nav.open,calendar.control,media.control"},
+    {"grid", "pick", "screen.param,nav.open,calendar.control,media.control,github.select"},
     {"sky_radar", "pick", "flights.select"},         {"flight_hero", "tap", "flights.select"},  // Overhead: a plane / the hero
     {"calendar_month", "pick", "calendar.control"},  {"calendar_month", "month", "calendar.control"},
     {"bottom_sheet", "close", "calendar.control,media.control,cover.control"}, {"picker_row", "tap", "media.control,cover.control"},        // a link to a sub-view spec (moon -> moon_details -> ...)
@@ -224,7 +224,7 @@ constexpr Rule RULES[] = {
 constexpr const char *ACTIONS[] = {"light.switch", "light.toggle", "light.brightness", "climate.set_temperature",
                                    "climate.set_hvac_mode", "climate.set_preset_mode", "media.control", "cover.control", "lock.control", "vacuum.control", "screen.toggle", "screen.param",
                                    "nav.open", "nav.back", "timer.start", "timer.extend", "timer.cancel", "timer.stop", "timer.select", "timer.new", "timer.back",
-                                   "calendar.control", "flights.select", "script.run", "scene.activate", "automation.trigger", "button.press", "entity.toggle", "ha.connect", "ha.entities", "github.connect"};
+                                   "calendar.control", "flights.select", "script.run", "scene.activate", "automation.trigger", "button.press", "entity.toggle", "ha.connect", "ha.entities", "github.connect", "github.select"};
 // The one closed action list, documented (CONTRACT.md C50): every action a spec node, an agent (POST /fw/act) or Home
 // Assistant (facet_act) can run, with its fields and one example. GET /fw/act, the catalogue's "act" and the agent docs
 // are generated from it; act() checks "value" against `value` (outside a spec the value a component's event would give
@@ -264,6 +264,7 @@ constexpr ActionDoc ACTION_DOCS[] = {
     {"ha.connect", "Set the panel's own Home Assistant link: its address and a long-lived token (kept on the panel, never shown back).", "url|text|required|http(s)://host:port, at most 128;token|text|optional|a long-lived access token (empty = keep the one set)", "", R"({"do":"ha.connect","url":"http://homeassistant.local:8123","token":"eyJhbGciOiJIUzI1NiJ9.example.token"})", false},
     {"ha.entities", "Read the entity lists the pickers offer from Home Assistant (the panel's own link).", "domains|text|optional|a comma list of domains (light, sensor, ...), empty = every domain", "", R"({"do":"ha.entities","domains":"light,media_player"})", false},
     {"github.connect", "Set the GitHub screen's optional read-only token (private repositories, more requests); kept on the panel, never shown back.", "token|text|optional|a GitHub personal access token, read-only (empty = remove the one set)", "", R"({"do":"github.connect","token":"github_pat_example"})", false},
+    {"github.select", "On the GitHub screen: open a pull request's details (a row's id: n0.. needs you, m0.. mine); Back closes them (spec nodes only).", "", "*48", R"({"do":"github.select"})", true},
 };
 static_assert(sizeof ACTION_DOCS / sizeof ACTION_DOCS[0] == sizeof ACTIONS / sizeof ACTIONS[0], "every action has its ACTION_DOCS row (CONTRACT.md C50)");
 inline const ActionDoc *action_doc(const std::string &d) {
@@ -1554,6 +1555,16 @@ inline bool run_action(Screen *s, Node &n, ArduinoJson::JsonVariantConst a, cons
       ArduinoJson::JsonDocument t;
       t["tone"] = "warn"; t["icon"] = "timer"; t["title"] = "No timer started"; t["body"] = why;
       dev::toast(t.as<Props>());
+    }
+    return true;
+  }
+  if (d == "github.select") {  // core/github_source.cpp: the row's details, in the view "detail" (Back = the list again)
+    if (!s) return refuse("a spec screen's action");
+    if (!dev::github_source::select(detail ? detail : "")) return true;
+    const std::string view = s->params["view"];
+    if (view != "detail" && set_param(s, "view", "", "detail")) {
+      s->undo.push_back({"view", view});
+      emit(s->root, "param", "view=detail");
     }
     return true;
   }
