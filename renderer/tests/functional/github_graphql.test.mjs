@@ -67,6 +67,7 @@ export default {
       const x = t.objs().map((o) => o.text).filter(Boolean), at = (s) => x.indexOf(s);
       t.ok(at('Newest draft') >= 0 && at('Newest draft') < at('Approved older') && at('Approved older') < at('Oldest draft'), `GitHub's order kept (${x.filter((s) => /draft|older/i.test(s)).join(' / ')})`);
       t.ok(posts(t).some((b) => b.includes('first:10')), 'asks for 10 of your own');
+      t.eq(posts(t).length, 1, 'one request a round, not two');
       act(t, { do: 'github.connect', token: '' });
     } },
     { name: 'a row whose checks change is drawn again (the grid rebuilds a cell with no update path)', async run(t) {
@@ -78,6 +79,19 @@ export default {
       t.web.serve(GQL, { data: { ...answer.data, au: au([{ name: 'build', status: 'COMPLETED', conclusion: 'SUCCESS' }]) } });
       act(t, { do: 'github.connect', token: 'github_pat_test0000abce' }); t.wait(2000);  // a new token: a round now
       t.ok(t.texts().includes('1 of 1 checks') && !t.texts().includes('0 of 1 checks'), `done: 1 of 1, the old row gone (${t.texts().filter((x) => /checks/.test(x)).join(' / ')})`);
+      act(t, { do: 'github.connect', token: '' });
+    } },
+    { name: 'with a token: a round every minute on the lists, every 15 s while a pull request\'s details show', async run(t) {
+      await open(t);
+      let n = posts(t).length;
+      t.wait(66000);
+      const list = posts(t).length - n;
+      t.ok(list >= 1 && list <= 2, `lists: about one a minute (${list} in 66 s)`);
+      t.tap('PR 3'); t.wait(500);
+      n = posts(t).length;
+      t.wait(46000);
+      const det = posts(t).length - n;
+      t.ok(det >= 3 && det <= 4, `details: about every 15 s (${det} in 46 s)`);
       act(t, { do: 'github.connect', token: '' });
     } },
     { name: 'without a token: the REST reads, user-review-requested by default', async run(t) {

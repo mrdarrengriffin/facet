@@ -167,7 +167,7 @@ struct Totals { int rev = -1, asg = -1, mine = -1; };  // a round's search total
 class Github : public feed::Feed {
  public:
   Github()
-      : Feed("panel.github", 120000, "github",
+      : Feed("panel.github", 5000, "github",  // a look every 5 s while shown; fill() decides when to read (REFRESH_MS ...)
              {{"needs_n", true, "0"}, {"needs_line", false, ""}, {"mine_n", true, "0"}, {"mine_line", false, ""}, {"needs", false, "[]"},
               {"mine", false, "[]"}, {"merged", false, "[]"}, {"card_text", false, ""}, {"card_sub", false, ""},
               {"sel_meta", false, ""}, {"sel_title", false, ""}, {"sel_by", false, ""}, {"sel_chip1", false, ""}, {"sel_chip1_tone", false, "idle"},
@@ -194,8 +194,14 @@ class Github : public feed::Feed {
     if (user_.empty()) { put("needs_line", "Add your GitHub username in this screen's settings"); state(feed::ERROR); return; }
     const uint32_t now = lv_tick_get();
     const bool held = hold_until_ && (int32_t) (hold_until_ - now) > 0;
-    const uint32_t every = have_ && !missed_ ? REFRESH_MS : RETRY_MS;  // a read failed (no Wi-Fi yet at boot): soon, not in 10 min
-    if (!held && q_.empty() && !reading_ && (!started_ || lv_tick_elaps(started_) >= every)) begin();
+    // how often: with a token (one GraphQL request a round, 5,000 an hour) every DETAIL_MS while a pull request's details
+    // show (the spec's view, a feed setting) and every LIST_MS on the lists; keyless (60 requests an hour) REFRESH_MS
+    const bool detail = !strcmp(cfg()["view"] | "", "detail");
+    const uint32_t due = !github_link::has_token() ? REFRESH_MS : detail ? DETAIL_MS : LIST_MS;
+    const uint32_t every = have_ && !missed_ ? due : RETRY_MS;
+    // started_ is the round's start | 1 (0 = none): a signed difference, so a start "1 ms ahead" is never a wrap-around
+    // (lv_tick_elaps of it read as ~49 days: every round ran twice)
+    if (!held && q_.empty() && !reading_ && (!started_ || (int32_t) (lv_tick_get() - started_) >= (int32_t) every)) begin();
     if (!have_) {
       if (err_ == REFUSED) put("needs_line", "GitHub refused the token: set a new one in the editor");
       else if (!err_.empty()) put("needs_line", "Couldn't read GitHub: " + err_);
@@ -254,7 +260,7 @@ class Github : public feed::Feed {
     std::vector<std::pair<std::string, std::string>> checks;  // name, pass | fail | pending | skipped
   };
   struct Task { std::string url; std::function<void(const std::string &)> got; std::string body; };  // body: a POST (GraphQL)
-  static constexpr uint32_t REFRESH_MS = 10 * 60 * 1000, RETRY_MS = 20 * 1000;
+  static constexpr uint32_t REFRESH_MS = 10 * 60 * 1000, LIST_MS = 60 * 1000, DETAIL_MS = 15 * 1000, RETRY_MS = 20 * 1000;
   static constexpr size_t SHOW = 6;
   static constexpr const char *REFUSED = "GitHub refused the token";  // pull requests per list that get details
   std::string user_, reviews_, err_, sel_;  // sel_: the row github.select picked ("n2")

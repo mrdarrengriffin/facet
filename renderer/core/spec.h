@@ -1236,6 +1236,7 @@ struct Screen {
   // Auto), so the screen opens on it next time; id = the deck screen id
   // follow_from = the action's "from" list parameter: with no follow_src, Auto follows the first of it that plays
   std::string follow_param, follow_src, follow_from, follow_last, id;
+  std::string feeds;  // the spec's "feeds" (C51) as written: applied again with the params on every param change (apply_feeds)
   bool following = false;
   std::vector<std::pair<std::string, std::string>> undo;  // screen.param "back": (param, value before), Back pops one
 };
@@ -1453,7 +1454,21 @@ inline bool set_param(Screen *s, const std::string &param, const std::string &fr
   rebind_all(s);
   return true;
 }
+// the screen's feeds' settings from its params (C51): at build, and again on every param change, so a feed setting
+// bound to a param (the GitHub feed's view: how often it reads) follows the screen
+inline void apply_feeds(Screen *s) {
+  ArduinoJson::JsonDocument fd;
+  if (s->feeds.empty() || deserializeJson(fd, s->feeds)) return;
+  for (ArduinoJson::JsonPairConst kv : fd.as<ArduinoJson::JsonObjectConst>()) {
+    ArduinoJson::JsonDocument fc;
+    for (ArduinoJson::JsonPairConst f : kv.value().as<ArduinoJson::JsonObjectConst>()) fc[f.key().c_str()] = subst(f.value() | "", s->params);
+    std::string cfg;
+    serializeJson(fc, cfg);
+    ha::set_feed_config(kv.key().c_str(), cfg);
+  }
+}
 inline void rebind_all(Screen *s) {
+  apply_feeds(s);
   for (Node &n : s->nodes) {
     ArduinoJson::JsonDocument p, on;
     deserializeJson(p, n.raw_p.empty() ? "{}" : n.raw_p);
@@ -2005,13 +2020,8 @@ inline lv_obj_t *build(lv_obj_t *parent, const std::string &id, Props opened, st
     std::string &v = s->params[kv.key().c_str()];
     v = param_value(kv.value(), v);
   }
-  for (ArduinoJson::JsonPairConst kv : doc["feeds"].as<ArduinoJson::JsonObjectConst>()) {  // C51: the feeds' adapters + settings
-    ArduinoJson::JsonDocument fc;
-    for (ArduinoJson::JsonPairConst f : kv.value().as<ArduinoJson::JsonObjectConst>()) fc[f.key().c_str()] = subst(f.value() | "", s->params);
-    std::string cfg;
-    serializeJson(fc, cfg);
-    ha::set_feed_config(kv.key().c_str(), cfg);
-  }
+  if (!doc["feeds"].isNull()) serializeJson(doc["feeds"], s->feeds);  // C51: the feeds' adapters + settings
+  apply_feeds(s);
   for (ArduinoJson::JsonVariantConst nd : doc["nodes"].as<ArduinoJson::JsonArrayConst>())  // Auto (screen.param "auto")
     for (ArduinoJson::JsonPairConst kv : nd["on"].as<ArduinoJson::JsonObjectConst>()) {
       if (strcmp(kv.value()["do"] | "", "screen.param") || !kv.value()["auto"].is<const char *>()) continue;
