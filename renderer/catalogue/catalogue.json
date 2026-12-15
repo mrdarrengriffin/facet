@@ -3951,6 +3951,16 @@
      "about": "Makes the picture column's top slot the whole column, for a picture as tall as the screen (the Blinds window)."
     },
     {
+     "name": "height",
+     "type": "select",
+     "bindable": true,
+     "options": [
+      "fill",
+      "content"
+     ],
+     "about": "fill takes the whole screen; content is as tall as its taller column, so it can sit at the top of a scrolling list with more under it (a pull request's details above its checks)."
+    },
+    {
      "name": "outline",
      "type": "bool",
      "bindable": true,
@@ -5663,5 +5673,5 @@
    }
   }
  },
- "hash": "91cd95be"
+ "hash": "c8c61b92"
 }

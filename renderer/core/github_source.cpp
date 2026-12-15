@@ -88,57 +88,64 @@ std::string rows(const std::vector<fw::gh::PR> &in, bool mine) {  // the one tha
   serializeJson(d, s);
   return s;
 }
-const char *check_said(const char *st) {
-  return is(st, "pass") ? "Passed" : is(st, "fail") ? "Failed" : is(st, "pending") ? "Running" : "Skipped";
-}
-const char *review_said(const char *rv) { return is(rv, "approved") ? "Approved" : is(rv, "changes") ? "Changes asked" : "Waiting"; }
 std::string join(std::vector<std::string> v);
 // the detail view's fields for one pull request (github.select): the over line, the whole title, the facts (status,
 // branch, size, author, review) and every check, failing first
+// the detail view's fields for one pull request (github.select; concept A, the old prototype's layout): the repo, number
+// and branch line, the whole title, who and how big, up to three status chips (why it needs you or its review, draft,
+// CI), the description's first lines, its address for the QR, and every check as a dot (failing first, 10 at most)
 void detail(const fw::gh::PR &p, bool mine, const std::function<void(const char *, const std::string &)> &put) {
-  const char *w, *t;
-  status(p, mine, &w, &t);
-  put("sel_over", over(p));
+  const char *sl = strrchr(p.repo, '/');
+  const std::string name = sl ? sl + 1 : p.repo;
+  put("sel_meta", name + " \xC2\xB7 #" + std::to_string(p.number) + (p.head && *p.head ? std::string(" \xC2\xB7 ") + p.head : std::string()));
   put("sel_title", p.title);
-  put("sel_status", w);
-  put("sel_tone", t);
-  ArduinoJson::JsonDocument f;
-  ArduinoJson::JsonArray fa = f.to<ArduinoJson::JsonArray>();
-  auto fact = [&](const char *k, const std::string &v) { if (v.empty()) return; ArduinoJson::JsonObject o = fa.add<ArduinoJson::JsonObject>(); o["title"] = k, o["value"] = v; };
-  fact("Status", w);
-  {  // CI: the checks in a word and how many ("Failing · 1 of 5", "Passing · 5 checks", "Running · 2 of 5")
-    const int all = (int) p.checks.size();
-    int nf = 0, nr = 0;
-    for (const auto &k : p.checks) nf += is(k.state, "fail"), nr += is(k.state, "pending");
-    const std::string of = " \xC2\xB7 ";
-    fact("CI", !all ? std::string("No checks") : nf ? "Failing" + of + std::to_string(nf) + " of " + std::to_string(all)
-             : nr ? "Running" + of + std::to_string(nr) + " of " + std::to_string(all)
-                  : "Passing" + of + std::to_string(all) + (all == 1 ? " check" : " checks"));
+  put("sel_by", join({p.author && *p.author ? std::string(p.author) : std::string(), age(p.age_h),
+                      p.files > 0 ? std::to_string(p.files) + (p.files == 1 ? " file" : " files") : std::string(),
+                      "+" + std::to_string(p.additions) + " \xE2\x88\x92" + std::to_string(p.deletions)}));
+  std::vector<std::pair<std::string, std::string>> ch;  // text, tone
+  if (!mine) {
+    ch.push_back({is(p.reason, "assigned") ? "assigned" : "review", "warn"});
+    if (is(p.reason, "both")) ch.push_back({"assigned", "info"});
+  } else if (!p.draft)
+    ch.push_back(is(p.review, "approved") ? std::make_pair(std::string("approved"), std::string("ok"))
+                 : is(p.review, "changes") ? std::make_pair(std::string("changes"), std::string("error"))
+                                           : std::make_pair(std::string("review pending"), std::string("idle")));
+  if (p.draft) ch.push_back({"draft", "idle"});
+  if (is(p.ci, "fail")) ch.push_back({"ci fail", "error"});
+  else if (is(p.ci, "pass")) ch.push_back({"ci pass", "ok"});
+  else if (is(p.ci, "pending")) ch.push_back({"ci running", "working"});
+  for (int i = 0; i < 3; i++) {
+    const std::string k = "sel_chip" + std::to_string(i + 1);
+    put(k.c_str(), i < (int) ch.size() ? ch[i].first : "");
+    put((k + "_tone").c_str(), i < (int) ch.size() ? ch[i].second : "idle");
   }
-  fact("Review", review_said(p.review));
-  fact("Branch", p.head ? p.head : "");
-  fact("Changes", "+" + std::to_string(p.additions) + " \xE2\x88\x92" + std::to_string(p.deletions) +
-                      (p.files > 0 ? " \xC2\xB7 " + std::to_string(p.files) + (p.files == 1 ? " file" : " files") : std::string()));
-  fact("Opened", join({p.author && *p.author ? std::string(p.author) : std::string(), age(p.age_h) == "now" ? "just now" : age(p.age_h) + " ago"}));
-  std::string fs;
-  serializeJson(f, fs);
-  put("sel_facts", fs);
+  put("sel_body", p.body ? p.body : "");  // "" while it is read (describe)
+  put("sel_url", strchr(p.repo, '/') ? "https://github.com/" + std::string(p.repo) + "/pull/" + std::to_string(p.number) : p.url());
+  constexpr size_t MAX = 10;  // 2 columns x 5 rows; past it 9 and "+N more"
+  std::vector<const fw::gh::Check *> l;
+  for (const char *want : {"fail", "pending", "pass", "skip"})
+    for (const auto &k : p.checks) {
+      const char *st = is(k.state, "fail") ? "fail" : is(k.state, "pending") ? "pending" : is(k.state, "pass") ? "pass" : "skip";
+      if (!strcmp(st, want)) l.push_back(&k);
+    }
+  const size_t shown = l.size() > MAX ? MAX - 1 : l.size();
   ArduinoJson::JsonDocument c;
   ArduinoJson::JsonArray ca = c.to<ArduinoJson::JsonArray>();
   int bad = 0, run = 0;
-  for (int pass = 0; pass < 4; pass++)  // failing, running, passed, skipped
-    for (const auto &k : p.checks) {
-      const char *st = is(k.state, "fail") ? "fail" : is(k.state, "pending") ? "pending" : is(k.state, "pass") ? "pass" : "skip";
-      if (strcmp(st, pass == 0 ? "fail" : pass == 1 ? "pending" : pass == 2 ? "pass" : "skip")) continue;
-      bad += pass == 0, run += pass == 1;
-      ArduinoJson::JsonObject o = ca.add<ArduinoJson::JsonObject>();
-      o["title"] = k.name, o["value"] = check_said(k.state);
-    }
+  for (const auto *k : l) bad += is(k->state, "fail"), run += is(k->state, "pending");
+  for (size_t i = 0; i < shown; i++) {
+    const char *st = l[i]->state;
+    ArduinoJson::JsonObject o = ca.add<ArduinoJson::JsonObject>();
+    o["title"] = l[i]->name;
+    o["tone"] = is(st, "fail") ? "error" : is(st, "pending") ? "working" : is(st, "pass") ? "ok" : "idle";
+    o["ink"] = is(st, "fail") ? "text" : "dim";  // a failing check reads first; passed and skipped are quieter
+  }
   std::string cs;
   serializeJson(c, cs);
   put("sel_checks", cs);
-  put("sel_checks_line", p.checks.empty() ? "" : join({std::to_string(p.checks.size()) + (p.checks.size() == 1 ? " check" : " checks"),
-                                                       bad ? std::to_string(bad) + " failing" : "", run ? std::to_string(run) + " running" : ""}));
+  put("sel_checks_line", join({"checks", l.empty() ? std::string() : std::to_string(l.size()), bad ? std::to_string(bad) + " failing" : "",
+                               run ? std::to_string(run) + " running" : ""}));
+  put("sel_more", l.size() > MAX ? "+" + std::to_string(l.size() - shown) + " more" : "");
 }
 std::string join(std::vector<std::string> v) {
   std::string s;
@@ -155,12 +162,14 @@ class Github : public feed::Feed {
       : Feed("panel.github", 120000, "github",
              {{"needs_n", true, "0"}, {"needs_line", false, ""}, {"mine_n", true, "0"}, {"mine_line", false, ""}, {"needs", false, "[]"},
               {"mine", false, "[]"}, {"merged", false, "[]"}, {"card_text", false, ""}, {"card_sub", false, ""},
-              {"sel_over", false, ""}, {"sel_title", false, ""}, {"sel_status", false, ""}, {"sel_tone", false, "idle"},
-              {"sel_facts", false, "[]"}, {"sel_checks", false, "[]"}, {"sel_checks_line", false, ""}}) {}
+              {"sel_meta", false, ""}, {"sel_title", false, ""}, {"sel_by", false, ""}, {"sel_chip1", false, ""}, {"sel_chip1_tone", false, "idle"},
+              {"sel_chip2", false, ""}, {"sel_chip2_tone", false, "idle"}, {"sel_chip3", false, ""}, {"sel_chip3_tone", false, "idle"},
+              {"sel_body", false, ""}, {"sel_url", false, ""}, {"sel_checks", false, "[]"}, {"sel_checks_line", false, ""}, {"sel_more", false, ""}}) {}
   // github.select: the row picked (its id, rows()); its detail fields follow every round. false = no such row now
   bool select(const std::string &id) {
     sel_ = id;
     run();
+    if (sel_found_ && source() == "github") describe(id);
     return sel_found_;
   }
 
@@ -230,9 +239,9 @@ class Github : public feed::Feed {
 
  private:
   struct Item {
-    std::string repo, title, reason, review, sha, updated, ci = "none", author, branch;  // branch: "head → base"
+    std::string repo, title, reason, review, sha, updated, ci = "none", author, branch, body;  // branch: "head → base"; body: the description's first lines (read on select)
     int n = 0, add = 0, del = 0, files = 0;
-    bool draft = false, detailed = false, checked = false;
+    bool draft = false, detailed = false, checked = false, body_read = false;
     double age_h = 0;
     std::vector<std::pair<std::string, std::string>> checks;  // name, pass | fail | pending | skipped
   };
@@ -474,6 +483,55 @@ class Github : public feed::Feed {
     listed_ = true, have_ = true;
     run();
   }
+  // a pull request's description, read when its details open (not with every round: bodies can be long): the first
+  // three lines of words, markdown marks and comments left out
+  void describe(const std::string &id) {
+    const std::vector<std::string> &l = id[0] == 'm' ? mine_ : needs_;
+    const size_t i = (size_t) atoi(id.c_str() + 1);
+    if (i >= l.size()) return;
+    const std::string k = l[i];
+    Item &it = items_[k];
+    if (it.body_read) return;
+    it.body_read = true;
+    ask("https://api.github.com/repos/" + it.repo + "/pulls/" + std::to_string(it.n), [this, k](const std::string &body) {
+      ArduinoJson::JsonDocument f;
+      f["body"] = true;
+      ArduinoJson::JsonDocument d;
+      if (deserializeJson(d, body, ArduinoJson::DeserializationOption::Filter(f))) return;
+      const std::string b = first_lines(d["body"] | "", 3);
+      items_[k].body = b.empty() ? "No description." : b;
+      run();
+    });
+  }
+  static std::string first_lines(const std::string &md, int n) {
+    std::string out;
+    bool comment = false, fence = false;
+    size_t a = 0;
+    while (a <= md.size() && n > 0) {
+      size_t b = md.find('\n', a);
+      if (b == std::string::npos) b = md.size();
+      std::string ln = md.substr(a, b - a);
+      a = b + 1;
+      if (!ln.empty() && ln.back() == '\r') ln.pop_back();
+      if (ln.find("<!--") != std::string::npos) comment = ln.find("-->") == std::string::npos;
+      else if (comment) { if (ln.find("-->") != std::string::npos) comment = false; continue; }
+      else if (ln.rfind("```", 0) == 0) { fence = !fence; continue; }
+      if (comment || fence || ln.find("<!--") != std::string::npos || ln.rfind("|", 0) == 0) continue;
+      size_t s0 = ln.find_first_not_of(" \t#>*-");
+      if (s0 == std::string::npos) continue;
+      ln = ln.substr(s0);
+      std::string t;
+      for (char c : ln) if (c != '`' && c != '*') t += c;  // inline code and bold marks
+      if (t.empty()) continue;
+      out += (out.empty() ? "" : " ") + t, n--;
+    }
+    if (out.size() > 400) {  // enough for three lines; cut on a character, not inside one
+      size_t e = 400;
+      while (e && ((unsigned char) out[e] & 0xC0) == 0x80) e--;
+      out.resize(e);
+    }
+    return out;
+  }
   void details(const std::vector<std::string> &keys, bool mine) {
     for (size_t i = 0; i < keys.size() && i < SHOW; i++) {
       const std::string k = keys[i];
@@ -534,7 +592,7 @@ class Github : public feed::Feed {
     auto pr = [&](const std::string &k) {
       const Item &x = items_[k];
       fw::gh::PR p{k.c_str(), x.repo.c_str(), x.n, x.title.c_str(), x.reason.c_str(), x.review.empty() ? "pending" : x.review.c_str(),
-                   x.ci.c_str(), x.author.c_str(), x.branch.c_str(), "", x.draft, x.add, x.del, x.files, x.age_h, {}};
+                   x.ci.c_str(), x.author.c_str(), x.branch.c_str(), x.body.c_str(), x.draft, x.add, x.del, x.files, x.age_h, {}};
       for (const auto &c : x.checks) p.checks.push_back({c.first.c_str(), c.second.c_str()});
       return p;
     };

@@ -44,15 +44,16 @@ export default {
       t.ok(posts(t).some((b) => /[^-]review-requested:octo/.test(b) && !b.includes('user-review-requested')), 'teams: review-requested');
       act(t, { do: 'github.connect', token: '' });
     } },
-    { name: 'tap a row: its details (branch, size, author, every check); Back: the list again', async run(t) {
+    { name: 'tap a row: its details (concept A: meta, title, by line, status chips, QR, checks as dots); Back: the list', async run(t) {
       await open(t);
       t.tap('PR 3'); t.wait(1500);
       const x = t.objs().map((o) => o.text).filter(Boolean);  // all of the view, also below the fold
-      t.ok(x.includes('PR 3') && x.includes('feature-3 \u2192 main'), `the details: title and branch (${x.slice(0, 16).join(' / ')})`);
-      t.ok(x.some((s) => s.includes('4 files')) && x.some((s) => s.includes('ada')), 'size with files, the author');
-      t.ok(x.includes('test') && x.includes('Failed'), 'the failing check');
-      const ci = x.indexOf('CI');
-      t.ok(ci > 0 && x[ci + 1] === 'Failing \u00b7 1 of 1' && x.indexOf('Status') < ci && ci < x.indexOf('Review'), `CI second: ${x.slice(x.indexOf('Status'), x.indexOf('Status') + 6).join(' / ')}`);
+      const has = (re) => x.some((s) => re.test(s));
+      t.ok(has(/R · #3 · FEATURE-3 → MAIN/i) && x.includes('PR 3'), `repo, number and branch; the title (${x.slice(0, 14).join(' / ')})`);
+      t.ok(has(/^ada · 5d · 4 files · \+12 −3$/), 'who, when, how big');
+      t.ok(has(/^assigned$/i) && has(/^ci fail$/i), 'the status chips: why it needs you, CI');
+      t.ok(has(/scan to open/i), 'the QR to open it');
+      t.ok(has(/checks · 1 · 1 failing/i) && x.includes('test'), 'the checks line and the failing check');
       t.ok(!x.includes('Review me please'), 'the lists are hidden');
       t.tap({ clk: 0 }); t.wait(500);  // the header's Back
       t.ok(t.texts().includes('Review me please'), 'Back: the list again');

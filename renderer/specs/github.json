@@ -3,7 +3,7 @@
  "id": "github",
  "locked": true,
  "name": "GitHub",
- "rev": 3,
+ "rev": 4,
  "role": "page",
  "params": {
   "view": {
@@ -273,15 +273,11 @@
    }
   },
   {
-   "c": "text",
+   "c": "split",
    "p": {
-    "text": {
-     "e": "panel.github",
-     "a": "sel_over"
-    },
-    "style": "label",
-    "tone": "dim",
-    "lines": 1
+    "height": "content",
+    "art": "right",
+    "art_w": "qr"
    },
    "show": {
     "e": "",
@@ -293,50 +289,143 @@
    }
   },
   {
+   "c": "qr_block",
+   "in": 7,
+   "slot": 0,
+   "p": {
+    "text": {
+     "e": "panel.github",
+     "a": "sel_url"
+    },
+    "caption": "scan to open"
+   }
+  },
+  {
    "c": "text",
+   "in": 7,
+   "slot": 2,
+   "p": {
+    "text": {
+     "e": "panel.github",
+     "a": "sel_meta"
+    },
+    "style": "label",
+    "tone": "dim",
+    "lines": 1
+   }
+  },
+  {
+   "c": "text",
+   "in": 7,
+   "slot": 2,
    "p": {
     "text": {
      "e": "panel.github",
      "a": "sel_title"
     },
     "style": "headline",
-    "lines": 3
-   },
-   "show": {
-    "e": "",
-    "s": "$view",
-    "map": {
-     "detail": "1"
-    },
-    "else": ""
+    "lines": 2
    }
   },
   {
-   "c": "list_row",
+   "c": "text",
+   "in": 7,
+   "slot": 2,
    "p": {
-    "list": "stack",
-    "items": {
+    "text": {
      "e": "panel.github",
-     "a": "sel_facts"
+     "a": "sel_by"
     },
-    "icon": "none",
-    "trailing": "value",
-    "act": "none",
-    "empty": ""
+    "style": "body",
+    "tone": "dim",
+    "lines": 1
+   }
+  },
+  {
+   "c": "group",
+   "in": 7,
+   "slot": 2,
+   "p": {
+    "flow": "wrap",
+    "gap": "near",
+    "space": "near"
+   }
+  },
+  {
+   "c": "status_chip",
+   "in": 12,
+   "p": {
+    "text": {
+     "e": "panel.github",
+     "a": "sel_chip1"
+    },
+    "tone": {
+     "e": "panel.github",
+     "a": "sel_chip1_tone"
+    }
    },
    "show": {
-    "e": "",
-    "s": "$view",
-    "map": {
-     "detail": "1"
+    "e": "panel.github",
+    "a": "sel_chip1"
+   }
+  },
+  {
+   "c": "status_chip",
+   "in": 12,
+   "p": {
+    "text": {
+     "e": "panel.github",
+     "a": "sel_chip2"
     },
-    "else": ""
+    "tone": {
+     "e": "panel.github",
+     "a": "sel_chip2_tone"
+    }
+   },
+   "show": {
+    "e": "panel.github",
+    "a": "sel_chip2"
+   }
+  },
+  {
+   "c": "status_chip",
+   "in": 12,
+   "p": {
+    "text": {
+     "e": "panel.github",
+     "a": "sel_chip3"
+    },
+    "tone": {
+     "e": "panel.github",
+     "a": "sel_chip3_tone"
+    }
+   },
+   "show": {
+    "e": "panel.github",
+    "a": "sel_chip3"
+   }
+  },
+  {
+   "c": "text",
+   "in": 7,
+   "slot": 2,
+   "p": {
+    "text": {
+     "e": "panel.github",
+     "a": "sel_body"
+    },
+    "style": "body",
+    "tone": "dim",
+    "lines": 3
    }
   },
   {
    "c": "section_header",
    "p": {
-    "title": "checks",
+    "title": {
+     "e": "panel.github",
+     "a": "sel_checks_line"
+    },
     "badge": false,
     "right": "none",
     "size": "sm"
@@ -351,16 +440,15 @@
    }
   },
   {
-   "c": "list_row",
+   "c": "grid",
    "p": {
-    "list": "stack",
+    "cols": 2,
+    "gap": "none",
+    "aspect": "row",
     "items": {
      "e": "panel.github",
      "a": "sel_checks"
     },
-    "icon": "none",
-    "trailing": "value",
-    "act": "none",
     "empty": "No checks on this pull request."
    },
    "show": {
@@ -370,6 +458,14 @@
      "detail": "1"
     },
     "else": ""
+   },
+   "cell": {
+    "c": "status_line",
+    "p": {
+     "text": "$item.title",
+     "tone": "$item.tone",
+     "ink": "$item.ink"
+    }
    }
   }
  ]
