@@ -173,6 +173,7 @@
 #include "fx.h"
 #include "ha.h"
 #include "device.h"
+#include "feed.h"
 #include "specs_gen.h"
 
 namespace fw {
@@ -2131,6 +2132,14 @@ inline lv_obj_t *build(lv_obj_t *parent, const std::string &id, Props opened, st
   const fx::Page pg = fx::page(s->root, layout == "center" ? "center" : layout == "cards" ? "cards" : "list");
   if (lv_obj_t *h = ha::bound(pg.head, "header", hd.as<Props>()))  // a bound label follows the entity's name
   { building_header_root() = h; building_header() = header_slot(h, "end"); }
+  if (layout == "list") {  // pull to refresh (#247): the screen's feeds that can read again on demand (feed.h)
+    auto fs = std::make_shared<std::vector<std::string>>();
+    for (ArduinoJson::JsonPairConst kv : doc["feeds"].as<ArduinoJson::JsonObjectConst>())
+      if (const feed::Feed *f = feed::find(kv.key().c_str()); f && f->can_refresh()) fs->push_back(kv.key().c_str());
+    if (!fs->empty())
+      pull_refresh(pg.body, [fs] { bool any = false; for (auto &id : *fs) if (feed::Feed *f = feed::find(id)) any |= f->refresh(); return any; },
+                   [fs] { for (auto &id : *fs) if (feed::Feed *f = feed::find(id); f && f->refreshing()) return true; return false; });
+  }
   lv_obj_t *c = pg.body;
   size_t ni = 0;
   bool prev_row = true;  // the last node placed straight in the list column was a row

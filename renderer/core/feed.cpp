@@ -164,4 +164,8 @@ void Feed::reads(const std::vector<std::pair<std::string, std::string>> &pairs) 
     ha::want(r.first, r.second);
   }
 }
+Feed *find(const std::string &entity) {
+  for (Feed *f : all()) if (entity == f->entity()) return f;
+  return nullptr;
+}
 }  // namespace fw::feed

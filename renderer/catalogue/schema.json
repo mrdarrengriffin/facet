@@ -284,6 +284,26 @@
    "use": "Pull request row: one check's pip, tall"
   },
   {
+   "name": "layout:pull-chip",
+   "group": "layout",
+   "type": "size",
+   "px": {
+    "1.5x": 64,
+    "1x": 40
+   },
+   "use": "Pull to refresh: the round chip that slides down under the header"
+  },
+  {
+   "name": "layout:pull-arm",
+   "group": "layout",
+   "type": "size",
+   "px": {
+    "1.5x": 48,
+    "1x": 32
+   },
+   "use": "Pull to refresh: how far the list moves down (pulled past the top) before letting go refreshes"
+  },
+  {
    "name": "layout:dial-scale",
    "group": "layout",
    "type": "size",

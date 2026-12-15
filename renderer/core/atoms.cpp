@@ -1,6 +1,7 @@
 // Atoms: focus ring + corner ticks (atoms.h). Pure moves of the code Button / Icon button drew inline (frame-identical,
 // hashed before and after at both densities, both themes, every accent set).
 #include "fw.h"
+#include <cmath>
 
 namespace fw {
 
@@ -442,4 +443,120 @@ void scroll_track(lv_obj_t *o) {
   lv_obj_add_event_cb(o, track_draw, LV_EVENT_DRAW_MAIN_END, nullptr);
 }
 
+
+namespace {
+struct Pull {
+  lv_obj_t *body, *chip, *arc = nullptr;
+  std::function<bool()> go, busy;
+  enum { IDLE, PULLING, ARMED, BUSY } st = IDLE;
+  float spin = 270;
+  uint32_t t0 = 0;
+  lv_timer_t *tm = nullptr;
+  bool track = false;
+  lv_indev_t *in = nullptr;
+  lv_timer_t *poll = nullptr;  // follows the finger while it is held
+  lv_point_t at{};  // where the press began
+};
+constexpr float SWEEP = 300;  // the arc when armed (a gap shows it is a spinner, not a ring)
+void pull_arc(Pull *p, float a0, float a1) {
+  const int d = lay::pull_chip, in = sp::s3;
+  if (!p->arc) p->arc = stroke_arc(p->chip, in - 1, in - 1, d - 2 * in, a0, a1, stroke::chip_arc, T->accent);
+  else stroke_set_arc(p->arc, a0, a1);
+}
+void pull_show(Pull *p, int32_t pull) {  // pull = how far the list sits below its top (px); <= 0 hides the chip
+  if (pull <= 0) { lv_obj_add_flag(p->chip, LV_OBJ_FLAG_HIDDEN); return; }
+  const int d = lay::pull_chip;
+  const int32_t top = lv_obj_get_y(p->body), rest = top + sp::s5;
+  const int32_t y = std::max(top - d / 2, std::min<int32_t>(rest, top + pull - d - sp::s3));  // rides down with the gap
+  lv_obj_set_pos(p->chip, (lv_obj_get_width(lv_obj_get_parent(p->chip)) - d) / 2, y);
+  const float f = std::min(1.0f, (float) pull / (float) lay::pull_arm);
+  lv_obj_set_style_opa(p->chip, (lv_opa_t) (LV_OPA_COVER * std::min(1.0f, 0.25f + f)), 0);
+  lv_obj_remove_flag(p->chip, LV_OBJ_FLAG_HIDDEN);
+  pull_arc(p, 270, 270 + std::max(1.0f, SWEEP * f));
+}
+void pull_end(Pull *p) {
+  if (p->tm) lv_timer_delete(p->tm), p->tm = nullptr;
+  p->st = Pull::IDLE;
+  lv_obj_add_flag(p->chip, LV_OBJ_FLAG_HIDDEN);
+}
+void pull_start(Pull *p) {
+  p->st = Pull::BUSY, p->t0 = lv_tick_get(), p->spin = 270;
+  pull_show(p, lay::pull_arm + lay::pull_chip);  // at rest under the header, whole
+  if (!p->go || !p->go()) { pull_end(p); return; }
+  p->tm = lv_timer_create([](lv_timer_t *t) {
+    Pull *q = (Pull *) lv_timer_get_user_data(t);
+    q->spin = fmodf(q->spin + 9.0f, 360.0f);
+    pull_arc(q, q->spin, fmodf(q->spin + 270.0f, 360.0f));
+    if (lv_tick_elaps(q->t0) >= mo::ms::zoom * 3 && !(q->busy && q->busy())) pull_end(q);
+  }, 33, p);
+}
+void pull_move(Pull *q, lv_indev_t *in) {  // where the finger is now, while held
+  lv_point_t pt;
+  lv_indev_get_point(in, &pt);
+  const int32_t dx = pt.x - q->at.x, dy = pt.y - q->at.y;
+  if ((LV_ABS(dx) > touch::slop && LV_ABS(dx) > LV_ABS(dy)) || lv_obj_get_scroll_y(q->body) > 0) {  // sideways, or a scroll
+    q->track = false;
+    if (q->st != Pull::BUSY) pull_end(q);
+    return;
+  }
+  const int32_t pull = dy / 4;
+  if (pull <= 0) { if (q->st != Pull::IDLE) pull_end(q); return; }
+  q->st = pull >= lay::pull_arm ? Pull::ARMED : Pull::PULLING;
+  pull_show(q, pull);
+}
+void pull_indev(lv_event_t *e) {
+  Pull *q = (Pull *) lv_event_get_user_data(e);
+  lv_indev_t *in = (lv_indev_t *) lv_event_get_current_target(e);
+  const lv_event_code_t code = lv_event_get_code(e);
+  lv_point_t pt;
+  if (code == LV_EVENT_PRESSED) {
+    if (q->st == Pull::BUSY || !lv_obj_is_visible(q->body) || lv_obj_get_scroll_y(q->body) > 0) return;
+    lv_indev_get_point(in, &pt);
+    lv_area_t a;
+    lv_obj_get_coords(q->body, &a);
+    q->track = pt.x >= a.x1 && pt.x <= a.x2 && pt.y >= a.y1 && pt.y <= a.y2, q->at = pt, q->in = in;
+    if (q->track && !q->poll)  // the indev sends no event for a plain move: follow the finger at the frame rate
+      q->poll = lv_timer_create([](lv_timer_t *t) {
+        Pull *p = (Pull *) lv_timer_get_user_data(t);
+        if (p->track && p->in && lv_indev_get_state(p->in) == LV_INDEV_STATE_PRESSED) pull_move(p, p->in);
+        if (!p->track) lv_timer_delete(t), p->poll = nullptr;
+      }, 16, q);
+  } else if (q->track && code != LV_EVENT_RELEASED && code != LV_EVENT_PRESS_LOST && code != LV_EVENT_CLICKED) {
+    pull_move(q, in);
+  } else if ((code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) && q->track) {
+    q->track = false;
+    lv_indev_get_point(in, &pt);  // where it was let go decides (a fast flick may bring no move event)
+    if (q->st != Pull::BUSY && (pt.y - q->at.y) / 4 >= lay::pull_arm && lv_obj_get_scroll_y(q->body) <= 0) q->st = Pull::ARMED;
+    if (q->st == Pull::ARMED) pull_start(q);
+    else if (q->st == Pull::PULLING) pull_end(q);
+  }
+}
+}  // namespace
+
+void pull_refresh(lv_obj_t *body, std::function<bool()> go, std::function<bool()> busy) {
+  Pull *p = new Pull{body, lv_obj_create(lv_obj_get_parent(body))};
+  p->go = std::move(go), p->busy = std::move(busy);
+  lv_obj_t *c = p->chip;
+  lv_obj_remove_style_all(c);
+  lv_obj_add_flag(c, (lv_obj_flag_t) (LV_OBJ_FLAG_FLOATING | LV_OBJ_FLAG_IGNORE_LAYOUT | LV_OBJ_FLAG_HIDDEN));
+  lv_obj_remove_flag(c, (lv_obj_flag_t) (LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
+  lv_obj_set_size(c, lay::pull_chip, lay::pull_chip);
+  lv_obj_set_style_radius(c, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_bg_color(c, T->surface, 0);
+  lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_color(c, T->line, 0);
+  lv_obj_set_style_border_width(c, stroke::hair, 0);
+  // the finger on the pointer itself (not the list's scroll: a list too short to scroll has no elastic pull): a press
+  // inside the body while it is at its top, then a drag down. The pull is the drag / 4, as LVGL's elastic edge moves
+  for (lv_indev_t *in = lv_indev_get_next(nullptr); in; in = lv_indev_get_next(in))
+    if (lv_indev_get_type(in) == LV_INDEV_TYPE_POINTER && lv_indev_get_display(in) == lv_obj_get_display(body))
+      lv_indev_add_event_cb(in, pull_indev, LV_EVENT_ALL, p);
+  lv_obj_add_event_cb(body, [](lv_event_t *e) {
+    Pull *q = (Pull *) lv_event_get_user_data(e);
+    for (lv_indev_t *in = lv_indev_get_next(nullptr); in; in = lv_indev_get_next(in)) lv_indev_remove_event_cb_with_user_data(in, pull_indev, q);
+    if (q->tm) lv_timer_delete(q->tm);
+    if (q->poll) lv_timer_delete(q->poll);
+    delete q;
+  }, LV_EVENT_DELETE, p);
+}
 }  // namespace fw

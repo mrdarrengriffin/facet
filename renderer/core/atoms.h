@@ -131,6 +131,12 @@ float ring_frac(lv_obj_t *o, lv_point_t pt, float start, float range, float *dis
 // (only while there is something to scroll); the track is drawn under it in the area's draw event. The content
 // keeps one gutter on the right (lay::gutter: the 4 px bar + the gap), so the margin to the edge matches the left.
 void scroll_track(lv_obj_t *scroll);
+// Pull to refresh (#247): on a page body (fx::page "list": always scrollable, elastic past the top) pulling the list
+// down past lay::pull_arm and letting go calls go() (false = nothing to read now: the chip just leaves). A round chip
+// (lay::pull_chip, surface, line edge) slides down under the header with an accent arc that fills as you pull (full =
+// let go to refresh), spins while busy() (at least mo::ms::zoom x 3, so a quick answer still reads as a refresh), then
+// fades. Only a pull from the very top counts: a normal scroll never fires it. Owned by the body (gone with it).
+void pull_refresh(lv_obj_t *body, std::function<bool()> go, std::function<bool()> busy);
 }  // namespace fw
 // Audit marks (core/audit.h): what the component audit cannot know by itself
 #include "audit.h"

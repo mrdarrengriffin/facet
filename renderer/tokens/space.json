@@ -40,6 +40,8 @@
       "pr-row-sm-h": { "v": 64, "1x": 44, "use": "Pull request row, compact (recently merged): one line" },
       "pr-pip-w": { "v": 24, "1x": 16, "use": "Pull request row: one check's pip in the checks line, wide" },
       "pr-pip-h": { "v": 8, "1x": 4, "use": "Pull request row: one check's pip, tall" },
+      "pull-chip": { "v": 64, "1x": 40, "use": "Pull to refresh: the round chip that slides down under the header" },
+      "pull-arm": { "v": 48, "1x": 32, "use": "Pull to refresh: how far the list moves down (pulled past the top) before letting go refreshes" },
       "dial-scale": { "v": 560, "1x": 376, "use": "Dial: the square of the tick scale (docs size dial-scale 560; 1x = x 2/3 to an 8 px multiple so the centre lands on the grid)" },
       "dial-arc": { "v": 432, "1x": 288, "use": "Dial: the value arc square, centred in the scale (docs size dial-arc 432; 1x = x 2/3)" },
       "dial-knob": { "v": 28, "1x": 20, "use": "Dial: knob diameter incl. its canvas ring (docs 26 = 2 x (11 + 4 / 2), onto the 4 px grid)" },

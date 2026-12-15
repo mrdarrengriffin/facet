@@ -51,6 +51,11 @@ class Feed {
   const std::vector<Field> &fields() const { return fields_; }
   uint32_t every_ms() const { return every_ms_; }
   const char *default_source() const { return default_source_; }
+  // pull to refresh (#247, atoms.h pull_refresh): a feed that can read again on demand opts in (can_refresh), starts a
+  // read now (refresh: false = it can't now, e.g. rate limited) and says while it is reading (refreshing)
+  virtual bool can_refresh() const { return false; }
+  virtual bool refresh() { return false; }
+  virtual bool refreshing() const { return false; }
   void sample_round();  // sample() once (the lab: the sample words without a screen); the next run() puts the real data
   std::string json();   // {entity, every_ms, source, fields: [{name, required, none}], samples: [...]} (lab "feeds", schema)
   uint32_t put_rounds() const { return put_rounds_; }  // rounds run for changes of what it reads (a test counts a burst's)
@@ -86,4 +91,5 @@ class Feed {
 };
 
 const std::vector<Feed *> &all();  // every feed (the leak rule, the schema)
+Feed *find(const std::string &entity);  // nullptr = no such feed
 }  // namespace fw::feed

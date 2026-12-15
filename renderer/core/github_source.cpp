@@ -141,6 +141,14 @@ class Github : public feed::Feed {
     publish();
   }
   // the counts: GitHub's totals when read (rev / asg / mine >= 0; the lists hold the first SHOW only), else the lists'
+  // pull to refresh: a round now (not while rate limited or refused: false, the chip just goes)
+  bool can_refresh() const override { return true; }
+  bool refresh() override {
+    if (user_.empty() || (hold_until_ && (int32_t) (hold_until_ - lv_tick_get()) > 0)) return false;
+    if (!reading_ && q_.empty()) started_ = 0, run();  // a round already reading: that one is the refresh
+    return true;
+  }
+  bool refreshing() const override { return reading_ || !q_.empty(); }
   void put_lists(const std::vector<fw::gh::PR> &needs, const std::vector<fw::gh::PR> &mine, Totals tot = {}) {
     int rev = 0, asg = 0, fail = 0;
     for (const auto &p : needs) rev += !is(p.reason, "assigned"), asg += is(p.reason, "assigned"), fail += is(p.ci, "fail");
