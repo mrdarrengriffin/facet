@@ -59,6 +59,16 @@ export default {
       t.ok(t.texts().includes('Review me please'), 'Back: the list again');
       act(t, { do: 'github.connect', token: '' });
     } },
+    { name: 'Mine: up to 10, drafts and ready together, the last updated first (as GitHub gives them)', async run(t) {
+      const au = { issueCount: 3, nodes: [pr(7, { title: 'Newest draft', draft: true }), pr(8, { title: 'Approved older', review: 'APPROVED' }), pr(9, { title: 'Oldest draft', draft: true })] };
+      t.web.serve(GQL, { data: { ...answer.data, au } });
+      await t.mount('spec', { screen: 'github', source: 'github', user: 'octo', view: 'mine' });
+      act(t, { do: 'github.connect', token: 'github_pat_test0000abcd' }); t.wait(2000);
+      const x = t.objs().map((o) => o.text).filter(Boolean), at = (s) => x.indexOf(s);
+      t.ok(at('Newest draft') >= 0 && at('Newest draft') < at('Approved older') && at('Approved older') < at('Oldest draft'), `GitHub's order kept (${x.filter((s) => /draft|older/i.test(s)).join(' / ')})`);
+      t.ok(posts(t).some((b) => b.includes('first:10')), 'asks for 10 of your own');
+      act(t, { do: 'github.connect', token: '' });
+    } },
     { name: 'without a token: the REST reads, user-review-requested by default', async run(t) {
       t.web.serve(GH, { total_count: 0, items: [] });
       await t.mount('spec', { screen: 'github', source: 'github', user: 'octo' }); t.wait(2000);

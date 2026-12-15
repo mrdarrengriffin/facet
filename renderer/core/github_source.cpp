@@ -66,10 +66,12 @@ void status(const fw::gh::PR &p, bool mine, const char **word, const char **tone
 int rank(const char *tone) { return !strcmp(tone, "error") ? 0 : !strcmp(tone, "warn") ? 1 : !strcmp(tone, "working") ? 2 : !strcmp(tone, "ok") ? 3 : 4; }
 // a row's id (the grid's pick, github.select): its list ("n" needs you, "m" mine) + its place in the feed's order
 std::string row_id(bool mine, size_t i) { return std::string(mine ? "m" : "n") + std::to_string(i); }
-std::string rows(const std::vector<fw::gh::PR> &in, bool mine) {  // the one that needs doing first at the top
+// Needs you: the one that needs doing first at the top; Mine: as GitHub gave them, the last updated first (drafts and
+// ready ones together)
+std::string rows(const std::vector<fw::gh::PR> &in, bool mine) {
   std::vector<size_t> l(in.size());
   for (size_t i = 0; i < l.size(); i++) l[i] = i;
-  std::stable_sort(l.begin(), l.end(), [&](size_t x, size_t y) {
+  if (!mine) std::stable_sort(l.begin(), l.end(), [&](size_t x, size_t y) {
     const char *w, *tx, *ty;
     status(in[x], mine, &w, &tx), status(in[y], mine, &w, &ty);
     return rank(tx) < rank(ty);
@@ -400,7 +402,7 @@ class Github : public feed::Feed {
       "query($rq:String!,$as:String!,$au:String!,$mg:String!){"
       "rq:search(query:$rq,type:ISSUE,first:6){issueCount nodes{...P}}"
       "as:search(query:$as,type:ISSUE,first:6){issueCount nodes{...P}}"
-      "au:search(query:$au,type:ISSUE,first:6){issueCount nodes{...P}}"
+      "au:search(query:$au,type:ISSUE,first:10){issueCount nodes{...P}}"
       "mg:search(query:$mg,type:ISSUE,first:3){nodes{...on PullRequest{number title mergedAt repository{nameWithOwner}}}}}"
       "fragment P on PullRequest{number title isDraft createdAt updatedAt additions deletions changedFiles reviewDecision "
       "headRefName baseRefName author{login} "
