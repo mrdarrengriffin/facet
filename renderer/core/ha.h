@@ -550,7 +550,7 @@ inline bool rebind(lv_obj_t *obj, Props spec) {
   for (const Pair &pr : b->pairs) want(pr.first, pr.second);
   b->hold_until = 0;
   refresh(b);
-  return true;
+  return b->c && b->c->update;  // false: no update path (a Pull request row) took the props; the caller builds it again
 }
 // instant feedback: keep the store off obj until (e, a) == expect or ms pass, then show what HA says
 // pct = expect is 0-100 of a 0-255 attribute (brightness_pct sent, brightness reported)

@@ -3,7 +3,7 @@
  "id": "github",
  "locked": true,
  "name": "GitHub",
- "rev": 4,
+ "rev": 5,
  "role": "page",
  "params": {
   "view": {
@@ -443,7 +443,7 @@
    "c": "grid",
    "p": {
     "cols": 2,
-    "gap": "none",
+    "gap": "near",
     "aspect": "row",
     "items": {
      "e": "panel.github",
@@ -460,11 +460,10 @@
     "else": ""
    },
    "cell": {
-    "c": "status_line",
+    "c": "status_chip",
     "p": {
      "text": "$item.title",
-     "tone": "$item.tone",
-     "ink": "$item.ink"
+     "tone": "$item.tone"
     }
    }
   }

@@ -44,7 +44,7 @@ export default {
       t.ok(posts(t).some((b) => /[^-]review-requested:octo/.test(b) && !b.includes('user-review-requested')), 'teams: review-requested');
       act(t, { do: 'github.connect', token: '' });
     } },
-    { name: 'tap a row: its details (concept A: meta, title, by line, status chips, QR, checks as dots); Back: the list', async run(t) {
+    { name: 'tap a row: its details (concept A: meta, title, by line, status chips, QR, checks as badges); Back: the list', async run(t) {
       await open(t);
       t.tap('PR 3'); t.wait(1500);
       const x = t.objs().map((o) => o.text).filter(Boolean);  // all of the view, also below the fold
@@ -53,7 +53,7 @@ export default {
       t.ok(has(/^ada · 5d · 4 files · \+12 −3$/), 'who, when, how big');
       t.ok(has(/^assigned$/i) && has(/^ci fail$/i), 'the status chips: why it needs you, CI');
       t.ok(has(/scan to open/i), 'the QR to open it');
-      t.ok(has(/checks · 1 · 1 failing/i) && x.includes('test'), 'the checks line and the failing check');
+      t.ok(has(/checks · 1 · 1 failing/i) && has(/^test$/i), 'the checks line and the failing check as a badge');
       t.ok(!x.includes('Review me please'), 'the lists are hidden');
       t.tap({ clk: 0 }); t.wait(500);  // the header's Back
       t.ok(t.texts().includes('Review me please'), 'Back: the list again');
@@ -67,6 +67,17 @@ export default {
       const x = t.objs().map((o) => o.text).filter(Boolean), at = (s) => x.indexOf(s);
       t.ok(at('Newest draft') >= 0 && at('Newest draft') < at('Approved older') && at('Approved older') < at('Oldest draft'), `GitHub's order kept (${x.filter((s) => /draft|older/i.test(s)).join(' / ')})`);
       t.ok(posts(t).some((b) => b.includes('first:10')), 'asks for 10 of your own');
+      act(t, { do: 'github.connect', token: '' });
+    } },
+    { name: 'a row whose checks change is drawn again (the grid rebuilds a cell with no update path)', async run(t) {
+      const au = (ck) => ({ issueCount: 1, nodes: [pr(7, { title: 'Moving checks', checks: ck })] });
+      t.web.serve(GQL, { data: { ...answer.data, au: au([{ name: 'build', status: 'IN_PROGRESS', conclusion: null }]) } });
+      await t.mount('spec', { screen: 'github', source: 'github', user: 'octo', view: 'mine' });
+      act(t, { do: 'github.connect', token: 'github_pat_test0000abcd' }); t.wait(2000);
+      t.ok(t.texts().includes('0 of 1 checks'), 'running: 0 of 1');
+      t.web.serve(GQL, { data: { ...answer.data, au: au([{ name: 'build', status: 'COMPLETED', conclusion: 'SUCCESS' }]) } });
+      act(t, { do: 'github.connect', token: 'github_pat_test0000abce' }); t.wait(2000);  // a new token: a round now
+      t.ok(t.texts().includes('1 of 1 checks') && !t.texts().includes('0 of 1 checks'), `done: 1 of 1, the old row gone (${t.texts().filter((x) => /checks/.test(x)).join(' / ')})`);
       act(t, { do: 'github.connect', token: '' });
     } },
     { name: 'without a token: the REST reads, user-review-requested by default', async run(t) {

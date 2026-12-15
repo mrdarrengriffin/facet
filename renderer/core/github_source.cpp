@@ -138,7 +138,13 @@ void detail(const fw::gh::PR &p, bool mine, const std::function<void(const char 
   for (size_t i = 0; i < shown; i++) {
     const char *st = l[i]->state;
     ArduinoJson::JsonObject o = ca.add<ArduinoJson::JsonObject>();
-    o["title"] = l[i]->name;
+    std::string nm = l[i]->name;  // a badge has no "...": long names (deploy-preview contexts) cut here, on a character
+    if (nm.size() > 24) {
+      size_t e = 23;
+      while (e && ((unsigned char) nm[e] & 0xC0) == 0x80) e--;
+      nm = nm.substr(0, e) + "\xE2\x80\xA6";
+    }
+    o["title"] = nm;
     o["tone"] = is(st, "fail") ? "error" : is(st, "pending") ? "working" : is(st, "pass") ? "ok" : "idle";
     o["ink"] = is(st, "fail") ? "text" : "dim";  // a failing check reads first; passed and skipped are quieter
   }
