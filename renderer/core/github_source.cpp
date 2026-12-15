@@ -56,7 +56,7 @@ void status(const fw::gh::PR &p, bool mine, const char **word, const char **tone
   if (mine) {
     if (p.draft) { *word = "Draft", *tone = "idle"; return; }
     if (is(p.review, "changes")) { *word = "Changes", *tone = "warn"; return; }
-    if (is(p.ci, "pending")) { *word = "CI running", *tone = "working"; return; }
+    if (is(p.ci, "pending")) { *word = "CI running", *tone = "warn"; return; }  // running: amber, not the accent
     if (is(p.review, "approved")) { *word = "Approved", *tone = "ok"; return; }
     *word = "Waiting", *tone = "idle";
     return;
@@ -115,7 +115,7 @@ void detail(const fw::gh::PR &p, bool mine, const std::function<void(const char 
   if (p.draft) ch.push_back({"draft", "idle"});
   if (is(p.ci, "fail")) ch.push_back({"ci fail", "error"});
   else if (is(p.ci, "pass")) ch.push_back({"ci pass", "ok"});
-  else if (is(p.ci, "pending")) ch.push_back({"ci running", "working"});
+  else if (is(p.ci, "pending")) ch.push_back({"ci running", "warn"});
   for (int i = 0; i < 3; i++) {
     const std::string k = "sel_chip" + std::to_string(i + 1);
     put(k.c_str(), i < (int) ch.size() ? ch[i].first : "");
@@ -145,7 +145,7 @@ void detail(const fw::gh::PR &p, bool mine, const std::function<void(const char 
       nm = nm.substr(0, e) + "\xE2\x80\xA6";
     }
     o["title"] = nm;
-    o["tone"] = is(st, "fail") ? "error" : is(st, "pending") ? "working" : is(st, "pass") ? "ok" : "idle";
+    o["tone"] = is(st, "fail") ? "error" : is(st, "pending") ? "warn" : is(st, "pass") ? "ok" : "idle";
     o["ink"] = is(st, "fail") ? "text" : "dim";  // a failing check reads first; passed and skipped are quieter
   }
   std::string cs;

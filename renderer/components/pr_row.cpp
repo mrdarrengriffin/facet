@@ -3,7 +3,7 @@
 //   top      the over line (type label, caps, text-dim: "SEEDLING · #1290", "..." past the room) and, at the end, the
 //            status as a Status chip's look (tint:<tone> pill, a dot, type c-caps-sm text): "CI FAIL", "APPROVED"
 //   title    type title, text, one line, "..."
-//   checks   the checks as a pipeline of pips (one per check, in order: pass ok, fail error, running accent + the
+//   checks   the checks as a pipeline of pips (one per check, in order: pass ok, fail error, running warn (amber, whatever the accent) + the
 //            Motion pulse, skipped line-hi), their count ("2 of 3 checks", c-meta) and at the end the change size and age
 //            ("+120 −14 · 3d", c-meta). No checks: the words alone ("no checks").
 //   compact  one smaller line (size compact: the recently merged list), pr-row-sm-h tall: the over line (label,
@@ -36,7 +36,7 @@ const char *tint(const char *t) {
 void pip(lv_obj_t *row, const std::string &c) {
   lv_obj_t *o = fx::box(row, "free");
   for (const char *t : {"w:pr-pip-w", "h:pr-pip-h", "radius:round"}) fx::use(o, t);
-  fx::use(o, c == "pass" ? "bg:ok" : c == "fail" ? "bg:error" : c == "run" ? "bg:accent" : "bg:line-hi");
+  fx::use(o, c == "pass" ? "bg:ok" : c == "fail" ? "bg:error" : c == "run" ? "bg:warn" : "bg:line-hi");  // running: amber, the same in every accent
   if (c == "run") fx::pulse(o);
 }
 }  // namespace
