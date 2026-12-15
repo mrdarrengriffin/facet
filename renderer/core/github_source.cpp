@@ -173,14 +173,17 @@ class Github : public feed::Feed {
   static constexpr const char *REFUSED = "GitHub refused the token";  // pull requests per list that get details
   std::string user_, err_;
   bool have_ = false, reading_ = false;
-  uint32_t started_ = 0, hold_until_ = 0, key_rev_ = 0;
+  uint32_t started_ = 0, hold_until_ = 0, key_rev_ = 0, gen_ = 0, read_id_ = 0;  // gen_: moves on reset (a read open then is dropped)
   std::deque<Task> q_;
   std::vector<std::string> needs_, mine_;  // keys ("owner/repo#n") in the searches' order
   std::vector<Item> merged_;
   std::map<std::string, Item> items_;
   std::map<std::string, std::string> reason_;  // key -> review | assigned | both (this refresh)
 
-  void reset() { q_.clear(), items_.clear(), needs_.clear(), mine_.clear(), merged_.clear(), have_ = false, started_ = 0, err_.clear(); }
+  void reset() {  // a read still open is cancelled (its answer is never handled) so the new round starts at once
+    if (reading_) fw::net::cancel(read_id_), reading_ = false;
+    gen_++, q_.clear(), items_.clear(), needs_.clear(), mine_.clear(), merged_.clear(), have_ = false, started_ = 0, err_.clear();
+  }
   static time_t iso(const char *s) {  // "2026-12-14T21:03:00Z" -> UTC seconds (no timegm on every libc)
     int y, mo, d, h, mi, se;
     if (!s || sscanf(s, "%d-%d-%dT%d:%d:%d", &y, &mo, &d, &h, &mi, &se) != 6) return 0;
@@ -197,8 +200,9 @@ class Github : public feed::Feed {
   void pump() {
     if (reading_ || q_.empty()) { if (!reading_ && q_.empty() && started_) have_ = true, run(); return; }
     reading_ = true;
-    fw::net::get(q_.front().url, [this](bool ok, const std::string &body, const std::string &why) {
+    read_id_ = fw::net::get(q_.front().url, [this, g = gen_](bool ok, const std::string &body, const std::string &why) {
       reading_ = false;
+      if (g != gen_ || q_.empty()) { pump(); return; }  // a read from before a reset (a new token or user): its queue is gone
       const fw::net::Head &h = fw::net::head();
       if (h.status == 401) {  // the token was refused (revoked, expired): say so, try again in 10 minutes or when it changes
         hold_until_ = (lv_tick_get() + 600000) | 1, err_ = REFUSED, q_.clear(), have_ = false;

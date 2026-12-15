@@ -38,6 +38,17 @@ export default {
       t.ok(t.texts().some((s) => s.includes('refused the token')), `the screen says GitHub refused the token (${t.texts().join(' / ')})`);
       t.eq(t.web.asked.length - n, 1, 'one read, then it waits');
     } },
+    { name: 'a token set while a read is open: that read is dropped when it ends, no crash, the new round runs', async run(t) {
+      t.web.hang(GH);
+      await t.mount('spec', { screen: 'github', source: 'github', user: 'octo' }); t.wait(500);
+      t.ok(t.web.asked.length >= 1, 'a read is open');
+      t.web.serve(GH, empty);
+      const n = t.web.auth.length;
+      act(t, { do: 'github.connect', token: TOKEN });
+      t.wait(16000);  // the open read times out (core/net.h TIMEOUT_MS) after its queue was reset
+      t.ok(since(t, n).some((a) => a === `Bearer ${TOKEN}`), 'the new round read with the token');
+      t.ok(t.texts().some((s) => s === 'need you'), 'the screen is still there');
+    } },
     { name: 'a bad token is refused by the action check, never stored', async run(t) {
       await open(t);
       const r = act(t, { do: 'github.connect', token: 'not a token"' });
