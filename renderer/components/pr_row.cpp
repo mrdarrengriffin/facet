@@ -1,7 +1,7 @@
 // Pull request row: one pull request in a list (the GitHub screen, #66: concept A "pipeline rows"), on the contract
 // (renderer/CONTRACT.md, "contract": 2). Rows are not boxed: a hairline on top separates them, as the List row's.
 //   top      the over line (type label, caps, text-dim: "SEEDLING · #1290", "..." past the room) and, at the end, the
-//            status as a Status chip's look (tint:<tone> pill, a dot, type c-caps-sm text): "CI FAIL", "APPROVED"
+//            status as a Status chip's look (tint:<tone> pill at chip-h, the large chip's dot-lg and type label words): "CI FAIL", "APPROVED"
 //   title    type title, text, one line, "..."
 //   checks   the checks as a pipeline of pips (one per check, in order: pass ok, fail error, running warn (amber, whatever the accent) + the
 //            Motion pulse, skipped line-hi), their count ("2 of 3 checks", c-meta) and at the end the change size and age
@@ -86,9 +86,9 @@ FW_COMPONENT(pr_row, "Pull request row", "components", R"({
     for (const char *t : {"box", "hug", "tall:chip-h", "pad-x:2", "gap:2", "radius:chip"}) fx::use(chip, t);
     fx::use(chip, tint(tone));
     lv_obj_t *d = fx::box(chip, "free");
-    for (const char *t : {"w:dot", "h:dot", "radius:round"}) fx::use(d, t);
+    for (const char *t : {"w:dot-lg", "h:dot-lg", "radius:round"}) fx::use(d, t);
     fx::use(d, dot_bg(tone));
-    fx::fit_grid(fx::text(chip, status, "type:c-caps-sm", "fg:text", "none"));
+    fx::fit_grid(fx::text(chip, status, "type:label", "fg:text", "none"));  // the large chip's words, at the row chip's height
   }
   fx::use(fx::text(root, p["title"] | "", "type:title", "fg:text", "dot"), "fill-w");
   lv_obj_t *ck = fx::box(root, "row-mid");
