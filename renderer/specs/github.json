@@ -3,7 +3,7 @@
  "id": "github",
  "locked": true,
  "name": "GitHub",
- "rev": 8,
+ "rev": 9,
  "role": "page",
  "params": {
   "view": {
@@ -325,6 +325,28 @@
    "p": {
     "text": {
      "e": "panel.github",
+     "a": "sel_branch"
+    },
+    "style": "label",
+    "tone": "dim",
+    "lines": 1
+   }
+  },
+  {
+   "c": "group",
+   "in": 7,
+   "slot": 2,
+   "p": {
+    "flow": "stack",
+    "space": "near"
+   }
+  },
+  {
+   "c": "text",
+   "in": 11,
+   "p": {
+    "text": {
+     "e": "panel.github",
      "a": "sel_title"
     },
     "style": "headline",
@@ -357,7 +379,7 @@
   },
   {
    "c": "status_chip",
-   "in": 12,
+   "in": 14,
    "p": {
     "text": {
      "e": "panel.github",
@@ -375,7 +397,7 @@
   },
   {
    "c": "status_chip",
-   "in": 12,
+   "in": 14,
    "p": {
     "text": {
      "e": "panel.github",
@@ -393,7 +415,7 @@
   },
   {
    "c": "status_chip",
-   "in": 12,
+   "in": 14,
    "p": {
     "text": {
      "e": "panel.github",
@@ -410,9 +432,17 @@
    }
   },
   {
-   "c": "text",
+   "c": "group",
    "in": 7,
    "slot": 2,
+   "p": {
+    "flow": "stack",
+    "space": "near"
+   }
+  },
+  {
+   "c": "text",
+   "in": 18,
    "p": {
     "text": {
      "e": "panel.github",
@@ -431,8 +461,12 @@
      "a": "sel_checks_line"
     },
     "badge": false,
-    "right": "none",
-    "size": "sm"
+    "right": "meta",
+    "size": "sm",
+    "meta": {
+     "e": "panel.github",
+     "a": "sel_more"
+    }
    },
    "show": {
     "e": "",

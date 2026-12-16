@@ -49,7 +49,7 @@ export default {
       t.tap('PR 3'); t.wait(1500);
       const x = t.objs().map((o) => o.text).filter(Boolean);  // all of the view, also below the fold
       const has = (re) => x.some((s) => re.test(s));
-      t.ok(has(/R · #3 · FEATURE-3 → MAIN/i) && x.includes('PR 3'), `repo, number and branch; the title (${x.slice(0, 14).join(' / ')})`);
+      t.ok(has(/^R · #3$/i) && has(/^FEATURE-3 → MAIN$/i) && x.includes('PR 3'), `repo and number, the branch line, the title (${x.slice(0, 14).join(' / ')})`);
       t.ok(has(/^ada · \d+[hd] · 4 files · \+12 −3$/), 'who, when, how big');
       t.ok(has(/^assigned$/i) && has(/^ci fail$/i), 'the status chips: why it needs you, CI');
       t.ok(has(/scan to open/i), 'the QR to open it');

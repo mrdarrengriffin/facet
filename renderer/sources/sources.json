@@ -508,7 +508,7 @@
     }
   },
   "feeds": {
-    "panel.github": {"required": ["needs_n","mine_n"], "optional": ["needs_line","mine_line","needs","mine","merged","card_value","card_sub","card_badge","sel_meta","sel_title","sel_by","sel_chip1","sel_chip1_tone","sel_chip2","sel_chip2_tone","sel_chip3","sel_chip3_tone","sel_body","sel_url","sel_checks","sel_checks_line","sel_more"]},
+    "panel.github": {"required": ["needs_n","mine_n"], "optional": ["needs_line","mine_line","needs","mine","merged","card_value","card_sub","card_badge","sel_meta","sel_branch","sel_title","sel_by","sel_chip1","sel_chip1_tone","sel_chip2","sel_chip2_tone","sel_chip3","sel_chip3_tone","sel_body","sel_url","sel_checks","sel_checks_line","sel_more"]},
     "panel.bins": {"required": ["when","bins"], "optional": ["moment","caption","accent","tone","colours","line","coming","more","yours"]},
     "panel.calendar": {"required": ["hero_n","hero_label","card"], "optional": ["card_n","hero_line","hero_accent","month_title","month_here","shown","day_title","sheet","agenda","month_days","calendars","day_events"]},
     "panel.clock": {"required": ["time","date"], "optional": ["day"]},

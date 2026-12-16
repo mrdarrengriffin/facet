@@ -100,7 +100,8 @@ std::string join(std::vector<std::string> v);
 void detail(const fw::gh::PR &p, bool mine, const std::function<void(const char *, const std::string &)> &put) {
   const char *sl = strrchr(p.repo, '/');
   const std::string name = sl ? sl + 1 : p.repo;
-  put("sel_meta", name + " \xC2\xB7 #" + std::to_string(p.number) + (p.head && *p.head ? std::string(" \xC2\xB7 ") + p.head : std::string()));
+  put("sel_meta", name + " \xC2\xB7 #" + std::to_string(p.number));
+  put("sel_branch", p.head ? p.head : "");  // "head → base", a line of its own (beside the QR there is no room for both)
   put("sel_title", p.title);
   put("sel_by", join({p.author && *p.author ? std::string(p.author) : std::string(), age(p.age_h),
                       p.files > 0 ? std::to_string(p.files) + (p.files == 1 ? " file" : " files") : std::string(),
@@ -171,7 +172,7 @@ class Github : public feed::Feed {
       : Feed("panel.github", 5000, "github",  // a look every 5 s while shown; fill() decides when to read (REFRESH_MS ...)
              {{"needs_n", true, "0"}, {"needs_line", false, ""}, {"mine_n", true, "0"}, {"mine_line", false, ""}, {"needs", false, "[]"},
               {"mine", false, "[]"}, {"merged", false, "[]"}, {"card_value", false, ""}, {"card_sub", false, ""}, {"card_badge", false, "0"},
-              {"sel_meta", false, ""}, {"sel_title", false, ""}, {"sel_by", false, ""}, {"sel_chip1", false, ""}, {"sel_chip1_tone", false, "idle"},
+              {"sel_meta", false, ""}, {"sel_branch", false, ""}, {"sel_title", false, ""}, {"sel_by", false, ""}, {"sel_chip1", false, ""}, {"sel_chip1_tone", false, "idle"},
               {"sel_chip2", false, ""}, {"sel_chip2_tone", false, "idle"}, {"sel_chip3", false, ""}, {"sel_chip3_tone", false, "idle"},
               {"sel_body", false, ""}, {"sel_url", false, ""}, {"sel_checks", false, "[]"}, {"sel_checks_line", false, ""}, {"sel_more", false, ""}}) {}
   // github.select: the row picked (its id, rows()); its detail fields follow every round. false = no such row now
