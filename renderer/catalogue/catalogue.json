@@ -4088,9 +4088,10 @@
      "bindable": true,
      "options": [
       "chip",
+      "large",
       "dot"
      ],
-     "about": "chip is the pill with its words; dot is the coloured dot alone, the smallest way to show a state."
+     "about": "chip is the pill with its words; large is a taller pill with bigger words, for a detail view's status; dot is the coloured dot alone, the smallest way to show a state."
     },
     {
      "name": "pulse",
@@ -5685,5 +5686,5 @@
    }
   }
  },
- "hash": "96c2d66f"
+ "hash": "4fd2d60f"
 }

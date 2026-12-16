@@ -140,9 +140,9 @@ void detail(const fw::gh::PR &p, bool mine, const std::function<void(const char 
   for (size_t i = 0; i < shown; i++) {
     const char *st = l[i]->state;
     ArduinoJson::JsonObject o = ca.add<ArduinoJson::JsonObject>();
-    std::string nm = l[i]->name;  // a badge has no "...": long names (deploy-preview contexts) cut here, on a character
-    if (nm.size() > 24) {
-      size_t e = 23;
+    std::string nm = l[i]->name;  // a badge has no "...": long names (deploy-preview contexts) cut here, on a character, at 16
+    if (nm.size() > 16) {  // a large chip in a half-width column holds ~16 caps at either size
+      size_t e = 15;
       while (e && ((unsigned char) nm[e] & 0xC0) == 0x80) e--;
       nm = nm.substr(0, e) + "\xE2\x80\xA6";
     }

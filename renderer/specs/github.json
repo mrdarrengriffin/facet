@@ -3,7 +3,7 @@
  "id": "github",
  "locked": true,
  "name": "GitHub",
- "rev": 9,
+ "rev": 10,
  "role": "page",
  "params": {
   "view": {
@@ -388,7 +388,8 @@
     "tone": {
      "e": "panel.github",
      "a": "sel_chip1_tone"
-    }
+    },
+    "size": "large"
    },
    "show": {
     "e": "panel.github",
@@ -406,7 +407,8 @@
     "tone": {
      "e": "panel.github",
      "a": "sel_chip2_tone"
-    }
+    },
+    "size": "large"
    },
    "show": {
     "e": "panel.github",
@@ -424,7 +426,8 @@
     "tone": {
      "e": "panel.github",
      "a": "sel_chip3_tone"
-    }
+    },
+    "size": "large"
    },
    "show": {
     "e": "panel.github",
@@ -501,7 +504,8 @@
     "c": "status_chip",
     "p": {
      "text": "$item.title",
-     "tone": "$item.tone"
+     "tone": "$item.tone",
+     "size": "large"
     }
    }
   }

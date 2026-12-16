@@ -50,7 +50,7 @@ const char *const SHAPES[] = {"box", "col", "row", "stack", "centre", "cell", "g
                               "header", "header-back", "header-title", "header-label", "header-end", "header-time",
                               "hug", "over", "over-cell", "transp", "opaque", "fade-press-ink", "fade-release-ink", "no-outline", "cells", "cell-text",
                               "rule-top", "row-mid", "row-end", "fade-press-fill", "fade-release-fill",
-                              "square:ibtn-play", "square:ibtn-round", "square:ibtn-square", "tall:chip-h", "tall:list-row-h", "tall:cal-row-h",
+                              "square:ibtn-play", "square:ibtn-round", "square:ibtn-square", "tall:chip-h", "tall:chip-lg-h", "tall:list-row-h", "tall:cal-row-h",
                               // the controls (Toggle, Count badge, Button, Segmented, Slider): their parts' sizes
                               "toggle", "toggle-off-pad", "toggle-knob", "toggle-knob-on", "toggle-slide", "word-slot",
                               "badge", "badge-num", "button", "button-fill", "border-clear", "fade-press-all",
