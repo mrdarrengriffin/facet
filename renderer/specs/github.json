@@ -3,7 +3,7 @@
  "id": "github",
  "locked": true,
  "name": "GitHub",
- "rev": 7,
+ "rev": 8,
  "role": "page",
  "params": {
   "view": {
@@ -52,7 +52,6 @@
  },
  "card": {
   "icon": "github",
-  "preview": "github",
   "mode": "value",
   "sub": {
    "e": "panel.github",
