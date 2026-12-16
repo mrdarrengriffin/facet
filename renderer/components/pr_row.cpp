@@ -1,7 +1,7 @@
 // Pull request row: one pull request in a list (the GitHub screen, #66: concept A "pipeline rows"), on the contract
 // (renderer/CONTRACT.md, "contract": 2). Rows are not boxed: a hairline on top separates them, as the List row's.
 //   top      the over line (type label, caps, text-dim: "SEEDLING · #1290", "..." past the room) and, at the end, the
-//            status as a Status chip's look (tint:<tone> pill at chip-h, the large chip's dot-lg and type label words): "CI FAIL", "APPROVED"
+//            status as a badge (tint:<tone> pill at chip-h, type label words, no dot, space 3 either side): "CI FAIL", "APPROVED"
 //   title    type title, text, one line, "..."
 //   checks   the checks as a pipeline of pips (one per check, in order: pass ok, fail error, running warn (amber, whatever the accent) + the
 //            Motion pulse, skipped line-hi), their count ("2 of 3 checks", c-meta) and at the end the change size and age
@@ -20,12 +20,6 @@ const char *tone_of(const char *t) {  // a closed list: feed data never names a 
   static const char *const T[] = {"ok", "warn", "error", "working", "info", "idle"};
   for (const char *x : T) if (!strcmp(t, x)) return x;
   return "idle";
-}
-const char *dot_bg(const char *t) {
-  static const char *const T[] = {"ok", "warn", "error", "working", "info", "idle"};
-  static const char *const B[] = {"bg:ok", "bg:warn", "bg:error", "bg:accent", "bg:blue", "bg:text-dim"};
-  for (int i = 0; i < 6; i++) if (!strcmp(t, T[i])) return B[i];
-  return "bg:text-dim";
 }
 const char *tint(const char *t) {
   static const char *const T[] = {"ok", "warn", "error", "working", "info", "idle"};
@@ -83,12 +77,11 @@ FW_COMPONENT(pr_row, "Pull request row", "components", R"({
   fx::use(fx::text(top, p["over"] | "", "type:label", "fg:text-dim", "dot"), "grow");
   if (*status) {
     lv_obj_t *chip = fx::box(top, "row-mid");
-    for (const char *t : {"box", "hug", "tall:chip-h", "pad-x:2", "gap:2", "radius:chip"}) fx::use(chip, t);
+    // a badge: the tone's tint and the words (type label), no dot; the same room either side (no grid rounding of the
+    // words' box, which left more on the right)
+    for (const char *t : {"box", "hug", "tall:chip-h", "pad-x:3", "radius:chip"}) fx::use(chip, t);
     fx::use(chip, tint(tone));
-    lv_obj_t *d = fx::box(chip, "free");
-    for (const char *t : {"w:dot-lg", "h:dot-lg", "radius:round"}) fx::use(d, t);
-    fx::use(d, dot_bg(tone));
-    fx::fit_grid(fx::text(chip, status, "type:label", "fg:text", "none"));  // the large chip's words, at the row chip's height
+    fx::text(chip, status, "type:label", "fg:text", "none");
   }
   fx::use(fx::text(root, p["title"] | "", "type:title", "fg:text", "dot"), "fill-w");
   lv_obj_t *ck = fx::box(root, "row-mid");
