@@ -77,11 +77,13 @@ FW_COMPONENT(pr_row, "Pull request row", "components", R"({
   fx::use(fx::text(top, p["over"] | "", "type:label", "fg:text-dim", "dot"), "grow");
   if (*status) {
     lv_obj_t *chip = fx::box(top, "row-mid");
-    // a badge: the tone's tint and the words (type label), no dot; the same room either side (no grid rounding of the
-    // words' box, which left more on the right)
+    // a badge: the tone's tint and the words (type label), no dot; the words' box on the 4 px grid (the grid rule) with
+    // the words centred in it, so the room either side is the same
     for (const char *t : {"box", "hug", "tall:chip-h", "pad-x:3", "radius:chip"}) fx::use(chip, t);
     fx::use(chip, tint(tone));
-    fx::text(chip, status, "type:label", "fg:text", "none");
+    lv_obj_t *w = fx::text(chip, status, "type:label", "fg:text", "none");
+    fx::use(w, "text-mid");
+    fx::fit_grid(w);
   }
   fx::use(fx::text(root, p["title"] | "", "type:title", "fg:text", "dot"), "fill-w");
   lv_obj_t *ck = fx::box(root, "row-mid");
