@@ -1,0 +1,35 @@
+---
+// The GitHub screen's optional token (on the GitHub screen's page, screens/[id].astro). Facts: core/github_source.cpp
+// (keyless: search/issues + pulls + check-runs; with a token: one GraphQL request), core/device.h github_link (kept
+// write-only on the panel, last four shown back), workbench editor-v1.ts githubToken() (where it is pasted).
+import { url } from '../lib/nav';
+---
+
+  <h2 id="token">A token for private repositories</h2>
+  <p>
+    Without a token the screen reads public repositories only, within GitHub's limit of 60 requests an hour, so it
+    checks slowly. A token adds your private repositories and lets it check far more often. It only needs to read:
+    make a fine-grained token with the fewest rights that work.
+  </p>
+  <ol>
+    <li>On GitHub, open <a href="https://github.com/settings/personal-access-tokens/new">Settings &gt; Developer settings &gt; Personal access tokens &gt; Fine-grained tokens &gt; Generate new token</a>.</li>
+    <li>Give it a name, such as <em>Facet panel</em>, and an expiry date. When it expires, make a new one and paste it in the same way.</li>
+    <li><strong>Resource owner:</strong> you, or the organisation whose repositories you want to see. Some organisations approve tokens first.</li>
+    <li><strong>Repository access:</strong> <em>Only select repositories</em> with the ones you work on, or <em>All repositories</em>.</li>
+    <li>
+      <strong>Repository permissions</strong>, read-only and nothing else:
+      <ul>
+        <li><em>Pull requests</em>: Read-only</li>
+        <li><em>Commit statuses</em>: Read-only</li>
+        <li><em>Metadata</em>: Read-only (GitHub adds it on its own)</li>
+      </ul>
+      No account permissions and no write access: the panel never changes anything on GitHub.
+    </li>
+    <li>Generate the token and copy it. GitHub shows it only once.</li>
+    <li>In the <a href={url('/editor/')}>editor</a>, open the GitHub screen's settings, paste it into <strong>Token</strong> and save.</li>
+  </ol>
+  <p>
+    The token stays on the panel. It is never shown again (the editor shows its last four characters), never goes into
+    a Home Assistant entity, a backup or the screen's settings, and is only sent to <code>api.github.com</code>.
+    <strong>Clear</strong> next to it removes it; to stop it working everywhere, delete it on GitHub.
+  </p>

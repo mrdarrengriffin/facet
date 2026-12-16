@@ -6,6 +6,7 @@ import Docs, { type Heading } from '../../layouts/Docs.astro';
 import Live from '../../components/Live.astro';
 import PreviewBox from '../../components/PreviewBox.astro';
 import HomeCards from '../../components/HomeCards.astro';
+import GithubToken from '../../components/GithubToken.astro';
 import ChannelBadge from '../../components/ChannelBadge.astro';
 import { url } from '../../lib/nav';
 import { ALL, ALL_SCREENS, CHANNEL, STATUS, href, screenById, screenGroupOf, screenHref, slug, SCREENS, type Screen } from '../../lib/data';
@@ -39,6 +40,7 @@ const headings: Heading[] = [
   ] : []),
   { depth: 2, slug: 'settings', text: 'Settings' },
   { depth: 2, slug: 'sources', text: 'Sources' },
+  ...(s.id === 'github' ? [{ depth: 2, slug: 'token', text: 'A token for private repositories' }] : []),
   { depth: 2, slug: 'parts', text: 'Parts' },
   { depth: 2, slug: 'status', text: 'Status' },
 ];
@@ -113,6 +115,7 @@ const demo = s.comp === 'spec' ? { comp: 'spec', props: { ...s.sampleProps, live
       <p class="hint">Built in: the panel works it out itself, no source to pick.</p>
     )
   }
+  {s.id === 'github' && <GithubToken />}
   {ADAPTER_SCREENS.has(s.id) && <p>Want another source? <a href={url('/inside/adapters/')}>Write an adapter</a>.</p>}
 
   <h2 id="parts">Parts</h2>
