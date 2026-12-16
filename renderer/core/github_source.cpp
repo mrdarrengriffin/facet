@@ -4,7 +4,8 @@
 //   mine_n / mine_line       your open pull requests: the same
 //   needs / mine             JSON lists of Pull request rows (components/pr_row.cpp): over, title, status, tone
 //   merged                   JSON list of compact rows: recently merged (yours and the ones you reviewed)
-//   card_text / card_sub     the Home card: "3 need you", "2 open"
+//   card_value / card_sub    the Home card: your open pull requests, big ("10"), and "open"
+//   card_badge               how many need you, the card's Count badge ("3"; "0" = none)
 // Adapters: github (the GitHub API, keyless with a username: public repositories; fill() below) and sample
 // (core/github.h's story + merged rows). With the optional read-only token (core/device.h github_link) every read
 // carries it: private repositories too, 5,000 requests an hour.
@@ -169,7 +170,7 @@ class Github : public feed::Feed {
   Github()
       : Feed("panel.github", 5000, "github",  // a look every 5 s while shown; fill() decides when to read (REFRESH_MS ...)
              {{"needs_n", true, "0"}, {"needs_line", false, ""}, {"mine_n", true, "0"}, {"mine_line", false, ""}, {"needs", false, "[]"},
-              {"mine", false, "[]"}, {"merged", false, "[]"}, {"card_text", false, ""}, {"card_sub", false, ""},
+              {"mine", false, "[]"}, {"merged", false, "[]"}, {"card_value", false, ""}, {"card_sub", false, ""}, {"card_badge", false, "0"},
               {"sel_meta", false, ""}, {"sel_title", false, ""}, {"sel_by", false, ""}, {"sel_chip1", false, ""}, {"sel_chip1_tone", false, "idle"},
               {"sel_chip2", false, ""}, {"sel_chip2_tone", false, "idle"}, {"sel_chip3", false, ""}, {"sel_chip3_tone", false, "idle"},
               {"sel_body", false, ""}, {"sel_url", false, ""}, {"sel_checks", false, "[]"}, {"sel_checks_line", false, ""}, {"sel_more", false, ""}}) {}
@@ -240,8 +241,9 @@ class Github : public feed::Feed {
       const auto &l = m ? mine : needs;
       if (i < l.size()) detail(l[i], m, [this](const char *k, const std::string &v) { put(k, v); }), sel_found_ = true;
     }
-    put("card_text", std::to_string(nn) + " need you");
-    put("card_sub", std::to_string(mn) + " open");
+    put("card_value", std::to_string(mn));
+    put("card_sub", "open");
+    put("card_badge", std::to_string(nn));
   }
   void sample() override {
     const fw::gh::Data d = fw::gh::sample();

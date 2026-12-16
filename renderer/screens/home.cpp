@@ -248,6 +248,7 @@ bool card_node(Var cd, Var pages, int slot, ArduinoJson::JsonArray nodes) {
         if (j && !deserializeJson(sp, j)) {
           Var main = !sp["card"]["text"].isNull() ? sp["card"]["text"] : sp["card"]["value"];
           if (!main.isNull()) { p["status"] = main; page_card_feeds(sp, target); }
+          if (!sp["card"]["badge"].isNull()) p["badge"] = sp["card"]["badge"];  // the card's count badge (GitHub: need you)
         }
       }
       p["on"] = false;

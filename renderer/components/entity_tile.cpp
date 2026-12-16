@@ -38,7 +38,7 @@ constexpr lv_state_t ST_OFF = fw::st::OFF, ST_ON = LV_STATE_USER_2;
 constexpr lv_obj_flag_t TOGGLES = LV_OBJ_FLAG_USER_4;  // a tap toggles (else opens)
 // name: the label as given (the head draws it in caps); rest: the name's second line, under the icon (tile shape);
 // step 0 = the name in type label, 1 = type c-label (the two lines do not hold it in label)
-struct Tile { lv_obj_t *label = nullptr, *rest = nullptr, *status = nullptr, *head = nullptr; std::string name; int step = 0, w = -1; bool queued = false; };
+struct Tile { lv_obj_t *label = nullptr, *rest = nullptr, *status = nullptr, *head = nullptr, *badge = nullptr; std::string name; int step = 0, w = -1, badge_n = 0; bool queued = false; };
 void split_cb(void *v);
 void tile_free(lv_event_t *e) {
   lv_async_call_cancel(split_cb, lv_event_get_current_target(e));
@@ -60,6 +60,24 @@ std::string sig(fw::Props p) {  // what needs a rebuild: the icon, unavailable, 
   return std::string(p["icon"] | "bulb") + "|" + (fw::st::gone(p["state"] | "default") ? p["state"] | "" : "") + "|" + (p["press"] | "") + "|" + (p["shape"] | "tile");
 }
 const char *NAME_TYPE[] = {"type:label", "type:c-label"};
+// prop badge: a Count badge in the head after the name (how many need you: a GitHub screen's tile), "" or 0 = none;
+// made again only when the number changes (the update path)
+void badge(lv_obj_t *head, Tile *k, fw::Props p, bool off) {
+  const int n = off ? 0 : p["badge"].is<int>() ? (int) p["badge"] : atoi(p["badge"].is<const char *>() ? (const char *) p["badge"] : "");
+  if (n == k->badge_n && (k->badge || !n)) return;
+  if (k->badge) lv_obj_delete(k->badge), k->badge = nullptr;
+  k->badge_n = n;
+  const fw::Component *cb = n > 0 && head ? fw::find("count_badge") : nullptr;
+  if (!cb) return;
+  const uint32_t before = lv_obj_get_child_count(head);
+  ArduinoJson::JsonDocument bd;
+  bd["count"] = n, bd["tone"] = "working", bd["zero"] = "hide";
+  cb->build(head, bd.as<fw::Props>());
+  if (lv_obj_get_child_count(head) > before) {
+    k->badge = lv_obj_get_child(head, (int32_t) before);
+    lv_obj_move_to_index(k->badge, 1);  // after the name, before the icon in the corner
+  }
+}
 // the name's texts at k->step: the first line in the head before the icon (top-right), the rest on a line of its own
 // under it, the tile's full width (under the icon's column too)
 void name_texts(lv_obj_t *c, Tile *k) {
@@ -141,7 +159,7 @@ void fill(lv_obj_t *c, fw::Props p) {
   fx::icon_use(ic, "ink:unavailable-ink", ST_OFF);
   for (lv_state_t st : {(lv_state_t) 0, ST_ON}) fx::icon_use(ic, "fade-switch", st);
   k->name = p["label"] | "";
-  k->label = k->rest = nullptr;
+  k->label = k->rest = k->badge = nullptr, k->badge_n = 0;
   k->head = half ? nullptr : head;
   if (half) {  // one line, "..." at the row's width
     k->label = fx::text(head, p["label"] | "", "type:label", off ? "fg:unavailable-ink" : "fg:text-dim", "dot");
@@ -153,6 +171,7 @@ void fill(lv_obj_t *c, fw::Props p) {
     name_texts(c, k);
     fx::use(fx::box(c, "free"), "grow");
   }
+  badge(head, k, p, off);
   const char *st_type = half ? "type:c-tile" : "type:title";
   const char *st_txt = off ? fw::st::gone_word(state) : (p["status"] | "");
   k->status = fx::text(c, st_txt, st_type, off ? "fg:unavailable-note" : "fg:text", "none");
@@ -191,6 +210,7 @@ FW_COMPONENT(entity_tile, "Entity tile", "components", R"({
     {"name": "act", "about": "What a tap does: toggle switches it on or off, open opens its own screen, none does nothing.", "type": "select", "options": ["toggle", "open", "none"], "default": "toggle"},
     {"name": "state", "debug": true, "about": "How the tile looks: default ready to tap, pressed while held, unavailable when the device has no state now, or missing when Home Assistant has no such device.", "type": "select", "options": ["default", "pressed", "unavailable", "missing"], "default": "default"},
     {"name": "shape", "about": "The tile's shape: tile is a square (the icon and name in a small header, the state at the bottom), half is half a Home cell: the same header, the state under it.", "type": "select", "options": ["tile", "half"], "default": "tile"},
+    {"name": "badge", "about": "A count after the name, in a small pill (how many pull requests need you on a GitHub screen's tile). Empty or 0 shows none.", "type": "text", "default": ""},
     {"name": "press", "about": "How the tile shows it is being pressed: fill darkens the whole tile, border lights its edge, border-fill does both.", "type": "select", "options": ["fill", "border", "border-fill"], "default": "fill"}
   ],
   "variants": [
@@ -247,6 +267,7 @@ FW_UPDATE(entity_tile) {
       else { split(root, k); queue_split(root, k); }
     }
     if (!off) put(k->status, half ? "type:c-tile" : "type:title", p["status"] | "");
+    if (k->label) badge(lv_obj_get_parent(k->label), k, p, off);
     const bool on = !off && on_of(p);
     if (on != lv_obj_has_state(root, ST_ON)) fw::st::set_state(root, ST_ON, on, true);
     lv_obj_set_flag(root, TOGGLES, !strcmp(p["act"] | "toggle", "toggle"));

@@ -847,6 +847,12 @@
      "about": "The colour of the supporting line: dim for normal, ok for good news, warn for something to watch, error for a problem."
     },
     {
+     "name": "badge",
+     "type": "text",
+     "bindable": true,
+     "about": "A count after the name, in a small pill (how many pull requests need you on the GitHub card). Empty or 0 shows none."
+    },
+    {
      "name": "accent",
      "type": "bool",
      "bindable": true,
@@ -1570,6 +1576,12 @@
       "half"
      ],
      "about": "The tile's shape: tile is a square (the icon and name in a small header, the state at the bottom), half is half a Home cell: the same header, the state under it."
+    },
+    {
+     "name": "badge",
+     "type": "text",
+     "bindable": true,
+     "about": "A count after the name, in a small pill (how many pull requests need you on a GitHub screen's tile). Empty or 0 shows none."
     },
     {
      "name": "press",
@@ -5673,5 +5685,5 @@
    }
   }
  },
- "hash": "c8c61b92"
+ "hash": "96c2d66f"
 }

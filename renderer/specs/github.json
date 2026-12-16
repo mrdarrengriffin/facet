@@ -3,7 +3,7 @@
  "id": "github",
  "locked": true,
  "name": "GitHub",
- "rev": 6,
+ "rev": 7,
  "role": "page",
  "params": {
   "view": {
@@ -53,14 +53,18 @@
  "card": {
   "icon": "github",
   "preview": "github",
-  "mode": "text",
-  "text": {
-   "e": "panel.github",
-   "a": "card_text"
-  },
+  "mode": "value",
   "sub": {
    "e": "panel.github",
    "a": "card_sub"
+  },
+  "value": {
+   "e": "panel.github",
+   "a": "card_value"
+  },
+  "badge": {
+   "e": "panel.github",
+   "a": "card_badge"
   }
  },
  "header": {

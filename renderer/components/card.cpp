@@ -3,6 +3,7 @@
 // through core/fx.h. It has NO width or height of its own: it fills its parent (the Home grid cell gives it its size;
 // no predefined width, so no size prop). It DECLARES a minimum (meta "min": layout:card-min-w x
 // card-min-h) and scales between that and any size above it in three steps, each picked from its own content box:
+//   badge     a Count badge after the label (prop badge, a number; tint of the accent): how many need you (GitHub)
 //   full      (the approved card, 320 x 280 / 212 x 184 at the docs size): top row icon + caps label + accent dot, the
 //             preview artwork top right (icon size card 72 / 48); (grow); value (type value) or up to two lines of
 //             text (type title, bottom-aligned); card-gap (space 9: value bottom = 88 / 56 from the edge); sub (body)
@@ -134,6 +135,17 @@ void fill(lv_obj_t *c, fw::Props p) {
     for (const char *s : {"w:dot", "h:dot", "radius:round", "bg:accent"}) fx::use(dot, s);
     if (!accent) lv_obj_add_flag(dot, LV_OBJ_FLAG_HIDDEN);
     if (!strcmp(pv, "media")) k.dot = dot;
+  }
+  // badge: a count after the label (a Count badge in the accent's tint: how many need you, the GitHub card); "" or 0 = none
+  if (!off) {
+    const char *bs = p["badge"].is<const char *>() ? (const char *) p["badge"] : "";
+    const int bn = p["badge"].is<int>() ? (int) p["badge"] : atoi(bs);
+    if (bn > 0)
+      if (const fw::Component *cb = fw::find("count_badge")) {
+        ArduinoJson::JsonDocument bd;
+        bd["count"] = bn, bd["tone"] = "working", bd["zero"] = "hide";
+        cb->build(lab, bd.as<fw::Props>());
+      }
   }
   if (!off && pic && !strcmp(pv, "bins")) {  // the real Bins art at card size (C8b; contract, unlike the legacy previews)
     ArduinoJson::JsonDocument bd;
@@ -291,12 +303,14 @@ FW_COMPONENT(card, "Card", "components", R"({
     {"name": "text", "about": "The words shown in the middle when the mode is text, such as a song title.", "type": "text", "default": "Paper Lanterns on a Quiet Evening"},
     {"name": "sub", "about": "The quieter supporting line at the bottom of the card.", "type": "text", "default": "Dry for the next hour"},
     {"name": "tone", "about": "The colour of the supporting line: dim for normal, ok for good news, warn for something to watch, error for a problem.", "type": "select", "options": ["dim", "ok", "warn", "error"], "default": "dim"},
+    {"name": "badge", "about": "A count after the name, in a small pill (how many pull requests need you on the GitHub card). Empty or 0 shows none.", "type": "text", "default": ""},
     {"name": "accent", "about": "Edges the card in the accent colour to show it needs you now, such as a timer that is running.", "type": "bool", "default": false},
     {"name": "state", "debug": true, "about": "How the card looks: default ready to tap, pressed while held, unavailable when its device has no state now, or missing when Home Assistant has no such device.", "type": "select", "options": ["default", "pressed", "unavailable", "missing"], "default": "default"},
     {"name": "press", "about": "How the card shows it is being pressed: fill darkens the whole card, border lights its edge, border-fill does both.", "type": "select", "options": ["fill", "border", "border-fill"], "default": "fill"}
   ],
   "variants": [
     {"label": "value · icon + preview", "props": {}},
+    {"label": "badge · a count after the name", "props": {"label": "GitHub", "icon": "github", "preview": "github", "value": "10", "sub": "open", "badge": "3"}},
     {"label": "pressed · fill", "props": {"state": "pressed", "press": "fill"}},
     {"label": "pressed · border", "props": {"state": "pressed", "press": "border"}},
     {"label": "pressed · border + fill", "props": {"state": "pressed", "press": "border-fill"}},
