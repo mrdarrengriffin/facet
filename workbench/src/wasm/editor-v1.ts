@@ -1093,6 +1093,21 @@ function paramControl(pg: Page, k: string, p: Param): HTMLElement {
     if (opts.length === 1) return h('span', 'dim', word(opts[0]));
     return opts.length <= 3 ? seg(opts.map((o) => [o, word(o)]), v, (x) => setParam(pg, k, x)) : list(opts.map((o) => [o, o]), v, (x) => setParam(pg, k, x));
   }
+  if (p.type === 'flags' && p.options) {  // a checkbox per option, the value a comma list of the ticked ones
+    const box = h('div', 'v1-multi');
+    const have = new Set(v.split(',').filter(Boolean));
+    const words = (p as { labels?: string[] }).labels;
+    p.options.forEach((o, i) => {
+      const l = h('label', 'v1-check');
+      const c = h('input');
+      c.type = 'checkbox';
+      c.checked = have.has(o);
+      c.onchange = () => { c.checked ? have.add(o) : have.delete(o); setParam(pg, k, p.options!.filter((x) => have.has(x)).join(',')); };
+      l.append(c, document.createTextNode(` ${words?.[i] ?? o}`));
+      box.append(l);
+    });
+    return box;
+  }
   if (p.type === 'entity') return entityPick(p.domain ?? '', v, (x) => setParam(pg, k, x));
   if (p.type === 'entities') {
     const box = h('div', 'v1-multi');

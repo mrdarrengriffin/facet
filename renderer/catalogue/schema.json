@@ -10405,6 +10405,28 @@
      ],
      "label": "Review requests",
      "default": "me"
+    },
+    "notify": {
+     "about": "Which changes show a toast on the panel, whatever screen is showing: a pull request assigned to you, your review requested, your own approved or with changes asked, its CI failing, or merged. Needs a token: with one ticked, the panel checks GitHub every few minutes in the background.",
+     "type": "flags",
+     "options": [
+      "assigned",
+      "review",
+      "approved",
+      "changes",
+      "ci_fail",
+      "merged"
+     ],
+     "labels": [
+      "A pull request is assigned to me",
+      "My review is requested",
+      "My pull request is approved",
+      "Changes are requested on mine",
+      "CI fails on mine",
+      "Mine is merged"
+     ],
+     "label": "Notify me when",
+     "default": ""
     }
    },
    "feeds": [

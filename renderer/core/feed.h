@@ -54,6 +54,10 @@ class Feed {
   // pull to refresh (#247, atoms.h pull_refresh): a feed that can read again on demand opts in (can_refresh), starts a
   // read now (refresh: false = it can't now, e.g. rate limited) and says while it is reading (refreshing)
   virtual bool can_refresh() const { return false; }
+  // a feed that may read with nothing on screen showing it (the GitHub feed's notifications): the panel gives it its
+  // deck page's settings once the deck is up (spec::background_feeds) and runs it once; fill() decides the rest
+  virtual bool background_capable() const { return false; }
+  virtual void background_start() { run(); }  // that one round (the feed tells it from a round something asked for)
   virtual bool refresh() { return false; }
   virtual bool refreshing() const { return false; }
   void sample_round();  // sample() once (the lab: the sample words without a screen); the next run() puts the real data

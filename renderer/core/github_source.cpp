@@ -16,10 +16,12 @@
 #include <deque>
 #include <functional>
 #include <map>
+#include <set>
 #include <memory>
 #include <string>
 #include "device.h"
 #include "feed.h"
+#include "ha.h"
 #include "fw.h"
 #include "github.h"
 #include "net.h"
@@ -191,6 +193,12 @@ class Github : public feed::Feed {
   // or its checks were still running. One read at a time (a queue); a 403 / 429 holds everything until the reset.
   void fill() override {
     const std::string user = cfg()["user"] | "", reviews = cfg()["reviews"] | "me";
+    notify_ = cfg()["notify"] | "";
+    // notifications (#249): with a token and any event ticked, rounds go on with nothing showing the feed (every BG_MS,
+    // on its own timer, bg_timer_); without, the feed runs only while something shows it (the base's look) or is asked
+    const bool seen = ha::watched(entity()), bg = background();
+    if (bg && !bg_timer_) bg_timer_ = lv_timer_create([](lv_timer_t *t) { ((Github *) lv_timer_get_user_data(t))->background_start(); }, BG_LOOK_MS, this);
+    if (bg_only_ && !bg) return;  // a background look (boot, the timer) with notifications off: no read
     if (user != user_ || reviews != reviews_ || github_link::rev() != key_rev_)
       user_ = user, reviews_ = reviews, key_rev_ = github_link::rev(), reset(), hold_until_ = 0;
     if (user_.empty()) { put("needs_line", "Add your GitHub username in this screen's settings"); state(feed::ERROR); return; }
@@ -199,11 +207,11 @@ class Github : public feed::Feed {
     // how often: with a token (one GraphQL request a round, 5,000 an hour) every DETAIL_MS while a pull request's details
     // show (the spec's view, a feed setting) and every LIST_MS on the lists; keyless (60 requests an hour) REFRESH_MS
     const bool detail = !strcmp(cfg()["view"] | "", "detail");
-    const uint32_t due = !github_link::has_token() ? REFRESH_MS : detail ? DETAIL_MS : LIST_MS;
+    const uint32_t due = !github_link::has_token() ? REFRESH_MS : !seen && bg ? BG_MS : detail ? DETAIL_MS : LIST_MS;
     const uint32_t every = have_ && !missed_ ? due : RETRY_MS;
     // started_ is the round's start | 1 (0 = none): a signed difference, so a start "1 ms ahead" is never a wrap-around
     // (lv_tick_elaps of it read as ~49 days: every round ran twice)
-    if (!held && q_.empty() && !reading_ && (!started_ || (int32_t) (lv_tick_get() - started_) >= (int32_t) every)) begin();
+    if (!held && q_.empty() && !reading_ && (!started_ || (int32_t) (lv_tick_get() - started_) >= (int32_t) every - 100)) begin();  // - 100: the |1 and a timer's ms
     if (!have_) {
       if (err_ == REFUSED) put("needs_line", "GitHub refused the token: set a new one in the editor");
       else if (!err_.empty()) put("needs_line", "Couldn't read GitHub: " + err_);
@@ -215,6 +223,9 @@ class Github : public feed::Feed {
   // the counts: GitHub's totals when read (rev / asg / mine >= 0; the lists hold the first SHOW only), else the lists'
   // pull to refresh: a round now (not while rate limited or refused: false, the chip just goes)
   bool can_refresh() const override { return true; }
+  bool background_capable() const override { return true; }
+  bool background() const { return github_link::has_token() && !notify_.empty(); }
+  void background_start() override { bg_only_ = true, run(), bg_only_ = false; }
   bool refresh() override {
     if (user_.empty() || (hold_until_ && (int32_t) (hold_until_ - lv_tick_get()) > 0)) return false;
     if (!reading_ && q_.empty()) started_ = 0, run();  // a round already reading: that one is the refresh
@@ -263,12 +274,18 @@ class Github : public feed::Feed {
     std::vector<std::pair<std::string, std::string>> checks;  // name, pass | fail | pending | skipped
   };
   struct Task { std::string url; std::function<void(const std::string &)> got; std::string body; };  // body: a POST (GraphQL)
-  static constexpr uint32_t REFRESH_MS = 10 * 60 * 1000, LIST_MS = 60 * 1000, DETAIL_MS = 15 * 1000, RETRY_MS = 20 * 1000;
+  static constexpr uint32_t REFRESH_MS = 10 * 60 * 1000, LIST_MS = 60 * 1000, DETAIL_MS = 15 * 1000, RETRY_MS = 20 * 1000,
+                            BG_MS = 150 * 1000, BG_LOOK_MS = 30 * 1000;  // background: a round every 2.5 min, looked at every 30 s
   static constexpr size_t SHOW = 6;
   static constexpr const char *REFUSED = "GitHub refused the token";  // pull requests per list that get details
   std::string user_, reviews_, err_, sel_;  // sel_: the row github.select picked ("n2")
   bool sel_found_ = false;
-  lv_timer_t *retry_ = nullptr;  // the one retry after a round with a failed read
+  lv_timer_t *retry_ = nullptr, *bg_timer_ = nullptr;  // bg_timer_: background rounds (notifications)
+  std::string notify_;  // the ticked events: assigned, review, approved, changes, ci_fail, merged (a comma list)
+  bool bg_only_ = false;  // this run is a background look (spec::background_feeds, bg_timer_), not something showing it
+  bool base_ = false;   // the first round after a start or a change only records what is there (no toasts)
+  std::map<std::string, std::string> prev_reason_, prev_review_, prev_ci_;
+  std::set<std::string> prev_mine_, prev_merged_;  // the one retry after a round with a failed read
   int total_ = 0;   // the last search's total_count
   Totals tot_;      // this round's totals (committed with the lists)
   bool have_ = false, reading_ = false, got_ = false, missed_ = false, listed_ = false;  // listed_: this round's searches are in  // missed_: a read failed this round  // got_: a search answered this round
@@ -281,7 +298,7 @@ class Github : public feed::Feed {
 
   void reset() {  // a read still open is cancelled (its answer is never handled) so the new round starts at once
     if (reading_) fw::net::cancel(read_id_), reading_ = false;
-    gen_++, tot_ = {}, q_.clear(), items_.clear(), needs_.clear(), mine_.clear(), merged_.clear(), have_ = false, started_ = 0, err_.clear();
+    gen_++, tot_ = {}, base_ = false, q_.clear(), items_.clear(), needs_.clear(), mine_.clear(), merged_.clear(), have_ = false, started_ = 0, err_.clear();
   }
   static time_t iso(const char *s) {  // "2026-12-14T21:03:00Z" -> UTC seconds (no timegm on every libc)
     int y, mo, d, h, mi, se;
@@ -497,8 +514,71 @@ class Github : public feed::Feed {
     }
     needs_ = nv, mine_ = mv, tot_ = tt;
     for (auto &kv : rs) items_[kv.first].reason = kv.second;
+    events(rs);
     listed_ = true, have_ = true;
     run();
+  }
+  // #249: what changed since the last round, as toasts for the ticked events (3 at most a round); the first round after
+  // a start or a change of user, token or events only records the state
+  bool ticked(const char *ev) const { return in_csv(notify_, ev); }
+  static bool in_csv(const std::string &csv, const char *w) {
+    for (size_t a = 0; a <= csv.size();) {
+      size_t b = csv.find(',', a);
+      if (b == std::string::npos) b = csv.size();
+      if (csv.compare(a, b - a, w) == 0 && strlen(w) == b - a) return true;
+      a = b + 1;
+    }
+    return false;
+  }
+  void events(const std::map<std::string, std::string> &rs) {
+    std::vector<std::pair<std::string, std::string>> out;  // (key, what)
+    auto said = [](const std::string &r, const char *a) { return r == a || r == "both"; };
+    if (base_ && !notify_.empty()) {
+      for (const auto &kv : rs) {
+        const std::string &was = prev_reason_.count(kv.first) ? prev_reason_[kv.first] : std::string();
+        if (ticked("review") && said(kv.second, "review") && !said(was, "review")) out.push_back({kv.first, "Review requested"});
+        if (ticked("assigned") && said(kv.second, "assigned") && !said(was, "assigned")) out.push_back({kv.first, "Assigned to you"});
+      }
+      for (const std::string &k : mine_) {
+        const Item &it = items_[k];
+        const std::string rv = prev_review_.count(k) ? prev_review_[k] : "", ci = prev_ci_.count(k) ? prev_ci_[k] : "";
+        if (ticked("approved") && it.review == "approved" && !rv.empty() && rv != "approved") out.push_back({k, "Approved"});
+        if (ticked("changes") && it.review == "changes" && !rv.empty() && rv != "changes") out.push_back({k, "Changes requested"});
+        if (ticked("ci_fail") && it.ci == "fail" && !ci.empty() && ci != "fail") out.push_back({k, "CI failed"});
+      }
+      for (const Item &m : merged_) {
+        const std::string k = m.repo + "#" + std::to_string(m.n);
+        if (ticked("merged") && !prev_merged_.count(k) && prev_mine_.count(k)) out.push_back({k, "Merged"});
+      }
+    }
+    prev_reason_ = rs, prev_review_.clear(), prev_ci_.clear(), prev_mine_.clear(), prev_merged_.clear();
+    for (const std::string &k : mine_) prev_review_[k] = items_[k].review, prev_ci_[k] = items_[k].ci, prev_mine_.insert(k);
+    for (const Item &m : merged_) prev_merged_.insert(m.repo + "#" + std::to_string(m.n));
+    base_ = true;
+    for (size_t i = 0; i < out.size() && i < 3; i++) toast(out[i].first, out[i].second);
+  }
+  // one event's toast: what happened over the pull request ("lantern #412 · Add a quiet hours ..."); Open shows its
+  // details on the GitHub screen
+  void toast(const std::string &k, const std::string &what) {
+    const auto it = items_.find(k);
+    const size_t sl = k.find('/'), hs = k.find('#');
+    const std::string name = sl == std::string::npos ? k : k.substr(sl + 1, hs == std::string::npos ? std::string::npos : hs - sl - 1);
+    const std::string num = hs == std::string::npos ? "" : k.substr(hs);
+    ArduinoJson::JsonDocument t;
+    t["tone"] = what == "Approved" || what == "Merged" ? "ok" : what == "CI failed" ? "error" : what == "Changes requested" ? "warn" : "info";
+    t["icon"] = "pr", t["title"] = what;
+    t["body"] = name + " " + num + (it != items_.end() && !it->second.title.empty() ? " \xC2\xB7 " + it->second.title : std::string());
+    const bool open = std::find(needs_.begin(), needs_.end(), k) != needs_.end() || std::find(mine_.begin(), mine_.end(), k) != mine_.end();
+    if (open) t["action"] = "Open";
+    dev::toast(t.as<fw::Props>(), open ? std::function<void()>([this, k] { show(k); }) : std::function<void()>());
+  }
+  void show(const std::string &k) {  // a toast's Open: the pull request's details on the GitHub screen
+    std::string id;
+    for (size_t i = 0; i < needs_.size(); i++) if (needs_[i] == k) id = "n" + std::to_string(i);
+    for (size_t i = 0; id.empty() && i < mine_.size(); i++) if (mine_[i] == k) id = "m" + std::to_string(i);
+    if (id.empty()) return;
+    select(id);
+    if (lv_obj_t *root = dev::first_root()) dev::go(root, "github?{\"view\":\"detail\"}");
   }
   // a pull request's description, read when its details open (not with every round: bodies can be long): the first
   // three lines of words, markdown marks and comments left out

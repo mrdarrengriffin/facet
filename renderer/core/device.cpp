@@ -586,6 +586,8 @@ lv_obj_t *mount(lv_obj_t *parent, const char *start) {
   spec::reload_hook() = reload;  // a sent spec / deck rebuilds what shows it
   spec::kept_hook() = kept_changed;  // a quiet deck change (Settings > Screens): the kept pages it touched go stale
   spec::want_all();               // the deck's entities (idempotent; the panel also does it at boot)
+  static bool bg = false;          // the feeds that may read with nothing showing them (GitHub notifications), once
+  if (!bg) bg = true, lv_async_call([](void *) { spec::background_feeds(); }, nullptr);
   auto *d = new Device;
   d->stage = T;
   d->theme = look(T);
@@ -664,8 +666,10 @@ void kept_changed(const char *id) {
     if (!d->stack.empty() && base_of(d->stack.back()) == id) shown = true;
   }
   if (!shown) spec::page_feeds(id);
+  spec::background_feeds();  // a deck change (a notification ticked in the editor): the background feeds follow
 }
 void reload(const char *id) {
+  lv_async_call([](void *) { spec::background_feeds(); }, nullptr);  // a new deck: the background feeds follow (after it applies)
   const std::set<std::string> used = spec::used_kinds();
   for (Device *d : devices)  // kept pages it touched go stale (a deck change: the pages whose entry changed, the gone ones)
     for (auto it = d->kept.begin(); it != d->kept.end();) {

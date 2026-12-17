@@ -6,11 +6,12 @@
 //               "params": {"entity": "light.x", ...},     the screen's parameters + defaults; "$entity" anywhere
 //                                                          in a string = the value it was opened with. Typed
 //                                                          {"type": text|select|entity|entities|
-//                                                          toggle|hidden, "default", "label", "domain", "options", "about",
+//                                                          toggle|hidden|flags, "default", "label", "domain", "options", "about",
 //                                                          "labels" / "labels_mi" (a select's option words, km / mi)}:
 //                                                          Settings > Screens and the workbench build their controls
 //                                                          from it (entity / entities = one / a comma list of
-//                                                          `domain` ids, filled by the host's discovery)
+//                                                          `domain` ids, filled by the host's discovery; flags = a
+//                                                          comma list of `options`, a checkbox each, its words "labels")
 //               "header": {"label": "Office", "settings"?: false},   settings = the chrome's settings button (a
 //                                                          Home). Back is the renderer's: every screen
 //                                                          but the device's root has it; "back" is accepted, ignored
@@ -381,7 +382,7 @@ inline bool sizes_take(const std::string &sizes, const std::string &size) {  // 
 inline std::string span_size(int c, int r) {
   return c == 1 && r == 1 ? "half" : c == 1 && r == 2 ? "1x1" : c == 2 && r == 2 ? "2x1" : c == 1 && r == 4 ? "1x2" : c == 2 && r == 4 ? "2x2" : "";
 }
-constexpr const char *PARAM_TYPES[] = {"text", "select", "entity", "entities", "toggle", "hidden"};
+constexpr const char *PARAM_TYPES[] = {"text", "select", "entity", "entities", "toggle", "hidden", "flags"};
 constexpr const char *ROLES[] = {"page", "detail", "both"};
 // Home card type catalogue (deck v2, screen model piece 2): per type the entity domains it takes, its sizes, its taps
 // (the default first), the detail screen "detail" opens, and the component that draws it at each size (s | m | l; ""
@@ -424,7 +425,14 @@ inline std::string param_default(ArduinoJson::JsonVariantConst v) {
 }
 // a saved value of a typed parameter: a select's value that is no longer one of its options (an option folded into
 // another, Media's visual disc -> cd) is its default, so an old pick opens the screen and Settings shows the default
+inline bool in_list(const char *csv, const std::string &w);
 inline std::string param_value(ArduinoJson::JsonVariantConst def, const std::string &v) {
+  if (!strcmp(def["type"] | "", "flags") && def["options"].is<ArduinoJson::JsonArrayConst>() && (v.empty() || v[0] != '$')) {
+    std::string out;  // flags: a comma list of options, the ones no longer offered dropped
+    for (ArduinoJson::JsonVariantConst o : def["options"].as<ArduinoJson::JsonArrayConst>())
+      if (in_list(v.c_str(), o | "")) out += (out.empty() ? "" : ",") + std::string(o | "");
+    return out;
+  }
   if (strcmp(def["type"] | "", "select") || !def["options"].is<ArduinoJson::JsonArrayConst>() || (!v.empty() && v[0] == '$')) return v;
   for (ArduinoJson::JsonVariantConst o : def["options"].as<ArduinoJson::JsonArrayConst>()) if (v == (o | "")) return v;
   return param_default(def);
@@ -727,7 +735,7 @@ inline void check_screen(ArduinoJson::JsonVariantConst s, size_t bytes, Errs &e)
         if (!kv.value()[lk].isNull() && (!kv.value()[lk].is<ArduinoJson::JsonArrayConst>() ||
                                           kv.value()[lk].size() != kv.value()["options"].size()))
           err(e, pp + "." + lk, "bad_params", "labels name each option, in order");
-      if (!one_of(PARAM_TYPES, kv.value()["type"] | "")) err(e, pp + ".type", "bad_params", "type is text, select, entity, entities, toggle or hidden");
+      if (!one_of(PARAM_TYPES, kv.value()["type"] | "")) err(e, pp + ".type", "bad_params", "type is text, select, entity, entities, toggle, hidden or flags");
       if (!kv.value()["default"].isNull() && !kv.value()["default"].is<const char *>()) err(e, pp + ".default", "bad_params", "a parameter default is text");
       if (!strcmp(kv.value()["type"] | "", "select") && !kv.value()["options"].is<ArduinoJson::JsonArrayConst>()) err(e, pp + ".options", "bad_params", "a select lists its options");
     }
@@ -2332,6 +2340,21 @@ inline void page_feeds(const std::string &id) {
     std::string cfg;
     serializeJson(fc, cfg);
     ha::set_feed_config(kv.key().c_str(), cfg);
+  }
+}
+// once the deck is up (core/device.cpp mount): each deck page whose spec feeds a feed that may read in the background
+// (feed.h background_capable: GitHub notifications) gets its settings and one round, so it can start even if that
+// screen is never opened
+inline void background_feeds() {
+  ArduinoJson::JsonDocument d;
+  if (deserializeJson(d, deck_json())) return;
+  for (ArduinoJson::JsonVariantConst pg : d["pages"].as<ArduinoJson::JsonArrayConst>()) {
+    const std::string id = pg["id"] | "", kind = pg["kind"] | "";
+    const char *j = screen_json(kind.empty() ? id : kind);
+    ArduinoJson::JsonDocument sp;
+    if (!j || deserializeJson(sp, j)) continue;
+    for (ArduinoJson::JsonPairConst kv : sp["feeds"].as<ArduinoJson::JsonObjectConst>())
+      if (feed::Feed *f = feed::find(kv.key().c_str()); f && f->background_capable()) { page_feeds(id); f->background_start(); }
   }
 }
 // out: {ok, status: applied|unchanged|refused, id, rev, errors?}; dry = a hidden parent for the off-screen build
